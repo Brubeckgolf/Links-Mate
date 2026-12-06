@@ -106,3 +106,5 @@ Result tab (or a round in History) > Share scorecard: send the scores as text (S
 Optional **putts, fairways and greens**: turn it on in Setup > Extra stats. Putts and fairway buttons appear under each score; greens in regulation are worked out from score and putts. Totals show on the Result tab and stay on the phone.
 
 **New round, step by step**: the Setup tab has a *New round, step by step* button that walks through Course, Players and Format one screen at a time and ends with Start round (any scores on screen are saved to History and cleared first). A brand-new install opens this way; *Skip to the full setup screen* goes back to the single page.
+
+**Install button**: on Setup (and in Settings) a box offers *Install app* on Android Chrome, or step-by-step *Add to Home Screen* instructions on iPhone. It hides itself once the app is installed or if you press *Not now*.

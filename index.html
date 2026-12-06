@@ -646,6 +646,7 @@ function setupView() {
   var h = '';
   if (notice) h += msgBox(notice);
   h += updateNote();
+  h += installBox();
   if (!WZ.on && !live) h += '<div class="row"><button class="btn primary grow" data-a="wiz" data-v="on">New round, step by step</button></div>';
   h += '<!--S:course--><section class="panel"><h2>Course</h2>' + libraryHTML() +
     '<div class="row"><span class="pill">' + n + ' holes</span><span class="pill">Par ' + par + '</span><span class="pill">' + yds + '</span></div>' +
@@ -2284,7 +2285,7 @@ var HELP = [
   { id: 'tlive', t: 'Sharing a tournament live', k: 'tournament live share code join host followers watch only',
     h: '<ol><li>Open the tournament and find the <b>Live sharing</b> panel at the bottom of its Players (or Teams) tab. Press <b>Start sharing</b>.</li><li>Give the 6-character code to everyone. They enter it under <b>Join a live tournament</b> on the Tournaments screen.</li><li>Everyone sees the same table, bracket or scoreboard, and results entered on any phone appear on all of them. Two people can enter different matches at the same moment.</li></ol><p><b>Stop following</b> removes the link on your phone but keeps your copy. The host can <b>End sharing</b> for everyone. If your phone shows “Watching”, you can see the tournament but have no permission to change it.</p>' },
   { id: 'install', t: 'Installing the app on your phone', k: 'install app home screen iphone android safari chrome offline github pages',
-    h: '<p>Once the app files are hosted on a web address (for example GitHub Pages, as described in the README):</p><ul><li><b>iPhone:</b> open the address in <b>Safari</b>, tap Share, then <b>Add to Home Screen</b>.</li><li><b>Android:</b> open it in <b>Chrome</b>, tap the ⋮ menu, then <b>Install app</b> (or Add to Home screen).</li></ul><p>It then opens full screen with its own icon and works without signal. After an update, close the app fully and reopen it (twice if needed) to load the new version.</p>' },
+    h: '<p>The quickest way: open the Setup tab and press <b>Install app</b> (or <b>Show me how</b>) in the green box at the top. If you do not see the box, the app is already installed or your browser does not offer it, so use the steps below.</p><p>Once the app files are hosted on a web address (for example GitHub Pages, as described in the README):</p><ul><li><b>iPhone:</b> open the address in <b>Safari</b>, tap Share, then <b>Add to Home Screen</b>.</li><li><b>Android:</b> open it in <b>Chrome</b>, tap the ⋮ menu, then <b>Install app</b> (or Add to Home screen).</li></ul><p>It then opens full screen with its own icon and works without signal. After an update, close the app fully and reopen it (twice if needed) to load the new version.</p>' },
   { id: 'server', t: 'Setting up the sharing server (Firebase)', k: 'firebase realtime database sharing server address rules setup installed app paste',
     h: '<p>Only needed for live sharing in the installed app, and only once. If your copy of the app already has a built-in server you can skip the address step: you only need to make sure the database <b>rules</b> (step 3) are published.</p><ol><li>Go to <b>console.firebase.google.com</b>, sign in with a Google account and create a project (any name).</li><li>Open <b>Build › Realtime Database › Create Database</b>, pick a nearby location and choose <b>locked mode</b>.</li><li>On the <b>Rules</b> tab, replace the text with the rules from the README (they allow read and write only for people who know a round or tournament code) and press <b>Publish</b>.</li><li>On the <b>Data</b> tab copy the address at the top, which ends in <i>firebaseio.com</i> or <i>firebasedatabase.app</i>.</li><li>In the app, paste it under <b>Sharing server address</b> (in \u2699 Settings, or on the Tournaments screen) and press <b>Save</b>. Do this on each phone.</li></ol><p>The server stays free for this kind of use. Keep your codes within your group, since anyone with a code can read and change that round.</p>' },
   { id: 'faq', t: 'Questions and problems', k: 'faq problem trouble not working fix wrong score lost data offline update clear reset cannot join no live round code',
@@ -2292,7 +2293,7 @@ var HELP = [
   { id: 'data', t: 'Your data', k: 'data privacy storage saved device codes',
     h: '<p>Rounds, courses and tournaments are stored in your phone’s browser storage, not on a server. When you share something live, a copy of that round or tournament is stored in the sharing database under its code until the host ends it. The app does not collect accounts, location or anything else.</p>' }
 ];
-var APP_VERSION = 35, UPD = { msg: '' };
+var APP_VERSION = 36, UPD = { msg: '' };
 /* ---------- round history and saved players ---------- */
 var HKEY = 'round-scorer-history', PKEY = 'round-scorer-people';
 var HX = { askDel: '', who: '', msg: '' }, histOpen = false;
@@ -2563,6 +2564,7 @@ function settingsRender() {
   h += '</section>';
   h += peoplePanel();
   h += bkPanel();
+  h += installBox();
   h += '<section class="panel"><h2>About</h2><p class="hint">Links Mate, version ' + APP_VERSION + '.</p><div class="row"><button class="btn small" data-a="chkupd">Check for updates</button></div>' + (UPD.msg ? '<p class="hint" role="status">' + esc(UPD.msg) + '</p>' : '') + '</section>';
   $app.innerHTML = h;
 }
@@ -2591,7 +2593,7 @@ var live = null, liveStatus = '', shownStatus = '', writeDenied = false, endAsk 
 var pending = {}, flushing = false, flushTimer = null, deferred = null, loadTimer = null, retries = 0;
 var flash = '';
 var SETUP_ACTS = { skopt: 1, opt: 1, fmt: 1, mode: 1, addp: 1, delp: 1, pick: 1, delcourse: 1 };
-var NAVACT = { hsave: 1, theme: 1, applyupdate: 1, chkupd: 1, tab: 1, goto: 1, prev: 1, next: 1, region: 1, leavelive: 1, copycode: 1 };
+var NAVACT = { inst: 1, hsave: 1, theme: 1, applyupdate: 1, chkupd: 1, tab: 1, goto: 1, prev: 1, next: 1, region: 1, leavelive: 1, copycode: 1 };
 
 function isObj(x) { return !!x && typeof x === 'object' && !Array.isArray(x); }
 function deepMerge(a, b) {
@@ -3173,7 +3175,29 @@ function bkPanel() {
   }
   return h + (BK.msg ? msgBox(BK.msg) : '') + '</section>';
 }
+var INST = { ev: null, open: false, off: false, done: false };
+try { INST.off = localStorage.getItem('round-scorer-noinstall') === '1'; } catch (e) {}
+try {
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); INST.ev = e; try { render(); } catch (x) {} });
+  window.addEventListener('appinstalled', function () { INST.ev = null; INST.done = true; try { render(); } catch (x) {} });
+} catch (e) {}
+function isStandalone() { try { return (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone === true; } catch (e) { return false; } }
+function installBox() {
+  if (INST.off || INST.done || isStandalone() || !document.querySelector('link[rel="manifest"]')) return '';
+  var ua = navigator.userAgent || '', ios = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (!INST.ev && !ios && !/Android/.test(ua)) return '';
+  var how = '';
+  if (INST.open && !INST.ev) how = '<p class="hint">' + (ios ? (/CriOS|FxiOS|EdgiOS/.test(ua) ? 'On an iPhone this has to be done in Safari. Open links-mate.com in Safari, tap the Share button, then Add to Home Screen.' : 'Tap the Share button (the square with an arrow) at the bottom of Safari, scroll down, tap Add to Home Screen, then Add.') : 'Open the browser menu (the three dots at the top right), then tap Install app or Add to Home screen.') + '</p>';
+  return '<div class="note"><b>Put Links Mate on your home screen</b><br><span class="hint">It then opens like any other app, works without a signal and updates itself.</span>' + how +
+    '<div class="row" style="margin-top:6px"><button class="btn small primary" data-a="inst" data-v="' + (INST.ev ? 'go' : 'how') + '">' + (INST.ev ? 'Install app' : (INST.open ? 'Hide steps' : 'Show me how')) + '</button><button class="btn small" data-a="inst" data-v="no">Not now</button></div></div>';
+}
 function bkClick(a, v) {
+  if (a === 'inst') {
+    if (v === 'go' && INST.ev) { try { INST.ev.prompt(); INST.ev.userChoice.then(function (c) { INST.ev = null; if (c && c.outcome === 'accepted') INST.done = true; render(); }, function () {}); } catch (e) {} return true; }
+    if (v === 'how') INST.open = !INST.open;
+    if (v === 'no') { INST.off = true; try { localStorage.setItem('round-scorer-noinstall', '1'); } catch (e) {} }
+    render(); return true;
+  }
   if (a === 'applyupdate') { try { location.reload(); } catch (e) {} return true; }
   if (a === 'chkupd') {
     var rg = window.__swReg;
