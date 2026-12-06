@@ -1,0 +1,7 @@
+{
+  "rules": {
+    "rounds":      { "$code": { ".read": true, ".write": true } },
+    "tournaments": { "$code": { ".read": true, ".write": true } },
+    "courses":     { "$code": { ".read": true, ".write": true } }
+  }
+}

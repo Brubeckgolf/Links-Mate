@@ -1,0 +1,36 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+
+    "rounds": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && (!data.exists() || data.child('host').val() === auth.uid)",
+        ".validate": "newData.hasChild('host') && (data.exists() ? newData.child('host').val() === data.child('host').val() : newData.child('host').val() === auth.uid)",
+        "$field": {
+          ".write": "auth != null && $field != 'host' && $field != 'createdAt'"
+        }
+      }
+    },
+
+    "tournaments": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && (!data.exists() || data.child('host').val() === auth.uid)",
+        ".validate": "newData.hasChild('host') && (data.exists() ? newData.child('host').val() === data.child('host').val() : newData.child('host').val() === auth.uid)"
+      }
+    },
+
+    "courses": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && (!data.exists() || data.child('owner').val() === auth.uid)",
+        ".validate": "newData.hasChild('owner') && newData.child('name').isString() && newData.child('name').val().length < 80 && (data.exists() ? newData.child('owner').val() === data.child('owner').val() : newData.child('owner').val() === auth.uid)",
+        "fixes": {
+          ".write": "auth != null"
+        }
+      }
+    }
+  }
+}
