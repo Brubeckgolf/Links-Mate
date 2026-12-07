@@ -114,3 +114,5 @@ Optional **putts, fairways and greens**: turn it on in Setup > Extra stats. Putt
 **Expiry**: live rounds expire 7 days after they start (shared tournaments after 180 days). The updated `rules-locked.json` makes expired ones unreadable, and the host's phone deletes them next time it is opened. Ending a round deletes it at once. **Publish the new `firebase/rules-locked.json` again** after uploading this version (Realtime Database > Rules); keep `rules-open.json` to roll back.
 
 **Landing page**: `about.html` (with `img/` screenshots) is a public page for links-mate.com/about.html: what the app does, screenshots, install steps and a Play Store 'coming soon' line. When the Play listing is live, replace that line with the store link. Retake the screenshots if the look of the app changes.
+
+**What visitors see first**: a first-time visitor in a normal browser is sent to `about.html` (the landing page); its *Open Links Mate* button goes to `/?app`. Anyone with saved rounds, the installed home-screen app and the Play Store wrapper go straight into the app. To open the app directly, use `https://links-mate.com/?app`.
