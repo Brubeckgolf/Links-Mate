@@ -75,6 +75,8 @@ The "Find courses near me" button uses GolfCourseAPI (api.golfcourseapi.com) for
 3. In the Worker's Settings, Variables and Secrets, add a **secret** named `GOLF_API_KEY` with your key.
 4. Copy the Worker address (https://something.workers.dev) and paste it into the app when asked. To build it into the app for everyone, put it in `GC_DEFAULT_PROXY` near the top of the course-lookup code in index.html.
 
+**Protecting the Worker (already built into the current golf-proxy.mjs):** it only answers requests from links-mate.com (and www), limits each phone to 30 fresh lookups a minute, and stops at 1500 fresh lookups a day so your GolfCourseAPI quota can't be drained. Repeat searches come from cache and don't count. Optional text variables in the Worker's settings: `EXTRA_ORIGINS` (comma separated addresses allowed for testing, e.g. your old github.io address during the switch), `PER_IP_LIMIT`, `DAILY_CAP`. Also set a usage alert: Cloudflare dashboard, Notifications, add a Workers usage notification; and in the Firebase console, Usage and billing, check the project is on the free Spark plan so it can never be charged.
+
 Check GolfCourseAPI's terms before releasing publicly, and consider regenerating your key if it has been shared.
 
 ## Recent courses
@@ -109,7 +111,7 @@ Optional **putts, fairways and greens**: turn it on in Setup > Extra stats. Putt
 
 **Install button**: on Setup (and in Settings) a box offers *Install app* on Android Chrome, or step-by-step *Add to Home Screen* instructions on iPhone. It hides itself once the app is installed or if you press *Not now*.
 
-**Privacy policy**: `privacy.html` is included and linked from Settings. It names brubeckgolf@gmail.com as the contact; update it there if that changes. `.nojekyll` is included so GitHub Pages serves the `.well-known` folder needed later for the Play Store link.
+**Privacy policy**: `privacy.html` is included and linked from Settings. It names hello@links-mate.com as the contact; update it there if that changes. `.nojekyll` is included so GitHub Pages serves the `.well-known` folder needed later for the Play Store link.
 
 **Expiry**: live rounds expire 7 days after they start (shared tournaments after 180 days). The updated `rules-locked.json` makes expired ones unreadable, and the host's phone deletes them next time it is opened. Ending a round deletes it at once. **Publish the new `firebase/rules-locked.json` again** after uploading this version (Realtime Database > Rules); keep `rules-open.json` to roll back.
 
