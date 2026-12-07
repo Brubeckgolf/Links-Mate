@@ -108,3 +108,9 @@ Optional **putts, fairways and greens**: turn it on in Setup > Extra stats. Putt
 **New round, step by step**: the Setup tab has a *New round, step by step* button that walks through Course, Players and Format one screen at a time and ends with Start round (any scores on screen are saved to History and cleared first). A brand-new install opens this way; *Skip to the full setup screen* goes back to the single page.
 
 **Install button**: on Setup (and in Settings) a box offers *Install app* on Android Chrome, or step-by-step *Add to Home Screen* instructions on iPhone. It hides itself once the app is installed or if you press *Not now*.
+
+**Privacy policy**: `privacy.html` is included and linked from Settings. It names brubeckgolf@gmail.com as the contact; update it there if that changes. `.nojekyll` is included so GitHub Pages serves the `.well-known` folder needed later for the Play Store link.
+
+**Expiry**: live rounds expire 7 days after they start (shared tournaments after 180 days). The updated `rules-locked.json` makes expired ones unreadable, and the host's phone deletes them next time it is opened. Ending a round deletes it at once. **Publish the new `firebase/rules-locked.json` again** after uploading this version (Realtime Database > Rules); keep `rules-open.json` to roll back.
+
+**Landing page**: `about.html` (with `img/` screenshots) is a public page for links-mate.com/about.html: what the app does, screenshots, install steps and a Play Store 'coming soon' line. When the Play listing is live, replace that line with the store link. Retake the screenshots if the look of the app changes.

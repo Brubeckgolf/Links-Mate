@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Links Mate - Golf scoring for you and your group</title>
+<meta name="description" content="Links Mate is a free golf scoring app. Stableford, matchplay, skins, Nassau and more, with handicaps worked out from the real course rating and slope. Share live scores with your group. No adverts, no sign-up.">
+<meta name="theme-color" content="#1E5B3F">
+<link rel="canonical" href="https://links-mate.com/about.html">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Links Mate - golf scoring for you and your group">
+<meta property="og:description" content="Free golf scorer: every common format, proper handicaps, live scores for your group, works without a signal.">
+<meta property="og:url" content="https://links-mate.com/about.html">
+<meta property="og:image" content="https://links-mate.com/img/results.jpg">
+<style>
+:root{--bg:#F5F2E8;--paper:#FBFAF4;--fg:#14211A;--muted:#4D5C53;--green:#1E5B3F;--green2:#2C8A5E;--soft:#E3E8DC;--line:#D3D9CA;--flag:#C4372B;--on:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#0E1913;--paper:#16251D;--fg:#E8EFE9;--muted:#A5B5AB;--green:#58B885;--green2:#58B885;--soft:#1F3328;--line:#2A4034;--flag:#F08577;--on:#0E1913}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-text-size-adjust:100%}
+a{color:var(--green)}
+.wrap{max-width:1040px;margin:0 auto;padding-left:max(18px,env(safe-area-inset-left,0px));padding-right:max(18px,env(safe-area-inset-right,0px))}
+header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 0}
+.brand{display:flex;align-items:center;gap:10px;font:700 22px/1 Georgia,"Times New Roman",serif;color:var(--green);text-decoration:none}
+.brand img{width:34px;height:34px;border-radius:9px}
+.btn{display:inline-block;padding:12px 20px;border-radius:12px;background:var(--green);color:var(--on);font-weight:700;text-decoration:none;border:2px solid var(--green)}
+.btn.ghost{background:transparent;color:var(--green)}
+.btn.small{padding:8px 14px;font-size:15px}
+.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:36px;align-items:center;padding:28px 0 52px}
+.eyebrow{font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--green2)}
+h1{font:700 clamp(34px,6vw,56px)/1.08 Georgia,"Times New Roman",serif;margin:8px 0 14px;text-wrap:balance}
+.lead{font-size:19px;color:var(--muted);max-width:34em;margin:0 0 22px}
+.cta{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.soon{font-size:15px;color:var(--muted)}
+.phone{border:9px solid #0f1512;border-radius:36px;overflow:hidden;background:#0f1512;box-shadow:0 24px 50px -18px rgba(10,30,20,.45);line-height:0}
+.phone img{width:100%;height:auto;display:block}
+.hero .phone{max-width:310px;margin:0 auto;transform:rotate(2deg)}
+.band{background:var(--paper);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+section{padding:52px 0}
+h2{font:700 clamp(26px,4vw,36px)/1.15 Georgia,"Times New Roman",serif;margin:0 0 8px;text-wrap:balance}
+.sub{color:var(--muted);margin:0 0 28px;max-width:38em}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:20px}
+.band .card{background:var(--bg)}
+.card h3{margin:0 0 6px;font-size:18px}
+.card p{margin:0;color:var(--muted);font-size:16px}
+.ico{width:40px;height:40px;border-radius:11px;background:var(--soft);display:grid;place-items:center;font-size:21px;margin-bottom:12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
+.chips li{padding:7px 14px;border-radius:999px;background:var(--soft);font-weight:600;font-size:15px}
+.shots{display:flex;gap:22px;overflow-x:auto;scroll-snap-type:x mandatory;padding:6px 2px 22px;-webkit-overflow-scrolling:touch}
+.shot{flex:0 0 min(250px,70vw);scroll-snap-align:start;margin:0}
+.shot figcaption{margin-top:12px;font-size:15px;color:var(--muted);line-height:1.45}
+.shot figcaption b{display:block;color:var(--fg);font-size:16px}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;counter-reset:s;padding:0;list-style:none;margin:0}
+.steps li{counter-increment:s;background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:20px 20px 20px 66px;position:relative}
+.steps li::before{content:counter(s);position:absolute;left:18px;top:18px;width:36px;height:36px;border-radius:50%;background:var(--green);color:var(--on);font-weight:800;display:grid;place-items:center}
+.steps b{display:block}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.promise{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;text-align:center}
+.promise div{padding:6px}.promise b{display:block;font:700 22px Georgia,serif;color:var(--green)}
+.promise span{color:var(--muted);font-size:15px}
+footer{padding:30px 0 44px;color:var(--muted);font-size:14.5px;border-top:1px solid var(--line)}
+footer a{margin-right:16px}
+@media (max-width:820px){
+  .hero{grid-template-columns:1fr;padding-top:10px}.hero .phone{max-width:260px;transform:none}
+  .grid,.steps,.two{grid-template-columns:1fr}.promise{grid-template-columns:1fr 1fr}
+  section{padding:40px 0}
+}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+  <a class="brand" href="about.html"><img src="icons/icon-192.png" alt="" width="34" height="34">Links Mate</a>
+  <a class="btn small" href="./">Open the app</a>
+</header>
+
+<div class="hero">
+  <div>
+    <div class="eyebrow">Free golf scorer</div>
+    <h1>The scorecard that does the sums.</h1>
+    <p class="lead">Stableford, matchplay, skins, Nassau and more. Handicap strokes worked out from the real course rating and slope. Live scores shared with your group, even when you are the only one with a signal.</p>
+    <div class="cta">
+      <a class="btn" href="./">Open Links Mate</a>
+      <a class="btn ghost" href="#install">Add it to your phone</a>
+    </div>
+    <p class="soon">Google Play version coming soon.</p>
+  </div>
+  <div class="phone"><img src="img/hole.jpg" alt="Links Mate scoring screen showing four players on hole 10 with stableford points under each score" width="780" height="1328"></div>
+</div>
+</div>
+
+<div class="band">
+<div class="wrap">
+<section>
+  <h2>Everything for a Saturday round</h2>
+  <p class="sub">No sign-up, no adverts. Open it, pick your course, add your group and start scoring.</p>
+  <div class="grid">
+    <div class="card"><div class="ico">&#9971;</div><h3>Every common format</h3><p>Strokeplay, stableford, matchplay, skins, par and bogey competitions and Nassau, plus pairs formats such as better ball, scramble, foursomes and greensomes.</p></div>
+    <div class="card"><div class="ico">&#127919;</div><h3>Handicaps done properly</h3><p>Playing handicaps come from your index, the tee's slope and course rating. Strokes are given on the right holes by stroke index, and plus handicaps work too.</p></div>
+    <div class="card"><div class="ico">&#128225;</div><h3>Live rounds</h3><p>Start a round, share a six-character code and everyone sees the scores update. Run a tournament across several groups with one leaderboard.</p></div>
+    <div class="card"><div class="ico">&#128269;</div><h3>Find your course</h3><p>Search by name, town or postcode, or use your location. Tees, par, stroke index and ratings come filled in, and you can correct any of them.</p></div>
+    <div class="card"><div class="ico">&#128246;</div><h3>Works without a signal</h3><p>Once installed it runs offline, which matters on a links course. Scores are saved on your phone as you go.</p></div>
+    <div class="card"><div class="ico">&#128221;</div><h3>Share the result</h3><p>Send a text summary, a picture of the scorecard, or an entry sheet that makes keying your score into your club's system quick.</p></div>
+  </div>
+</section>
+</div>
+</div>
+
+<div class="wrap">
+<section>
+  <h2>See it in action</h2>
+  <p class="sub">Big buttons for scoring in the rain, and a clear leaderboard for the clubhouse.</p>
+  <div class="shots">
+    <figure class="shot"><div class="phone"><img src="img/hole.jpg" alt="Hole screen with score buttons and points" width="780" height="1328" loading="lazy"></div><figcaption><b>Score each hole</b>Tap plus or minus. Net score and points show straight away.</figcaption></figure>
+    <figure class="shot"><div class="phone"><img src="img/results.jpg" alt="Stableford leaderboard" width="780" height="1328" loading="lazy"></div><figcaption><b>Live leaderboard</b>Positions update after every hole, whatever the format.</figcaption></figure>
+    <figure class="shot"><div class="phone"><img src="img/card.jpg" alt="Scorecard with birdie circles and bogey boxes" width="780" height="1328" loading="lazy"></div><figcaption><b>A proper scorecard</b>Circles for birdies, boxes for bogeys, points under each score.</figcaption></figure>
+    <figure class="shot"><div class="phone"><img src="img/formats.jpg" alt="Format picker with strokeplay, stableford, matchplay, skins, par/bogey and Nassau" width="780" height="1328" loading="lazy"></div><figcaption><b>Pick a format</b>Change it mid-round and the scores stay.</figcaption></figure>
+    <figure class="shot"><div class="phone"><img src="img/dark.jpg" alt="Dark mode with a Nassau match status" width="780" height="1328" loading="lazy"></div><figcaption><b>Light or dark</b>Match status shown as you play, in a theme that suits the time of day.</figcaption></figure>
+  </div>
+</section>
+</div>
+
+<div class="band">
+<div class="wrap">
+<section>
+  <h2>Three steps to the first tee</h2>
+  <ol class="steps">
+    <li><b>Pick the course</b>Search, or use the built-in sample. Choose your tee.</li>
+    <li><b>Add your group</b>Names and handicap indexes. Save regulars to add them again in one tap.</li>
+    <li><b>Choose a format and score</b>Strokes are allocated for you. Share a live code if others want to follow.</li>
+  </ol>
+</section>
+<section style="padding-top:0">
+  <h2>Formats</h2>
+  <ul class="chips">
+    <li>Strokeplay</li><li>Stableford</li><li>Matchplay</li><li>Skins</li><li>Par / Bogey</li><li>Nassau</li><li>Better ball match</li><li>Better ball stableford</li><li>Combined stableford</li><li>Combined matchplay</li><li>Scramble</li><li>Foursomes</li><li>Greensomes</li>
+  </ul>
+</section>
+</div>
+</div>
+
+<div class="wrap">
+<section>
+  <div class="promise">
+    <div><b>Free</b><span>scoring and sharing cost nothing</span></div>
+    <div><b>No adverts</b><span>nothing to dodge mid-round</span></div>
+    <div><b>No account</b><span>no email or password</span></div>
+    <div><b>Private</b><span>scores stay on your phone unless you share</span></div>
+  </div>
+</section>
+
+<section id="install" style="padding-top:0">
+  <h2>Put it on your phone</h2>
+  <p class="sub">Links Mate installs from this website in a few taps. It then opens like any other app and works offline.</p>
+  <div class="two">
+    <div class="card"><h3>Android (Chrome)</h3><p>Open <b>links-mate.com</b>, then tap <b>Install app</b> in the green box at the top of the Setup screen. If you do not see it, open the browser menu (three dots) and choose <b>Install app</b> or <b>Add to Home screen</b>.</p></div>
+    <div class="card"><h3>iPhone (Safari)</h3><p>Open <b>links-mate.com</b> in Safari, tap the <b>Share</b> button, then <b>Add to Home Screen</b>. It has to be Safari for this to work.</p></div>
+  </div>
+  <p style="margin-top:24px"><a class="btn" href="./">Open Links Mate</a></p>
+</section>
+</div>
+
+<div class="wrap">
+<footer>
+  <p><a href="privacy.html">Privacy policy</a><a href="mailto:brubeckgolf@gmail.com">Contact: brubeckgolf@gmail.com</a></p>
+  <p>Links Mate is an independent app and is not affiliated with England Golf, the R&amp;A, the USGA or any golf club. Course data is supplied by third parties, so check ratings against your club's scorecard.</p>
+</footer>
+</div>
+</body>
+</html>

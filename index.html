@@ -760,7 +760,7 @@ function holeView() {
   if (state.format === 'skins') out += skinsBanner();
   if (state.format === 'nassau') {
     var nd = nassauData();
-    if (nd) { var cur = nd.n >= 18 ? (i < 9 ? nd.segs[0] : nd.segs[1]) : nd.segs[0], ov = nd.segs[nd.segs.length - 1]; out += '<div class="banner">' + esc(cur.label + ': ' + cur.text) + (ov !== cur ? '<br><span class="hint">' + esc('Overall: ' + ov.text) + '</span>' : '') + '</div>'; }
+    if (nd) { var cur = nd.n >= 18 ? (i < 9 ? nd.segs[0] : nd.segs[1]) : nd.segs[0], ov = nd.segs[nd.segs.length - 1]; out += '<div class="banner">' + esc(cur.label + ': ' + cur.text) + (ov !== cur ? '<br><span style="font-weight:500;opacity:.9">' + esc('Overall: ' + ov.text) + '</span>' : '') + '</div>'; }
   }
   if (isBall()) { var bpr = pairProblem(); if (bpr) out += '<div class="note">' + esc(bpr) + '</div>'; }
   out += '<section class="panel">';
@@ -2208,7 +2208,7 @@ function tlStart(t) {
     ref.get().then(function (s) {
       if (s.exists && tries++ < 4) return attempt();
       var doc = toWire(t); doc.host = myId; doc.createdAt = Date.now();
-      return ref.set(doc).then(function () { t.code = code; t.host = myId; tlAttach(t); TL.last = toWire(t); TL.host = myId; tRefresh(); });
+      return ref.set(doc).then(function () { hostedAdd('tournaments', code); t.code = code; t.host = myId; tlAttach(t); TL.last = toWire(t); TL.host = myId; tRefresh(); });
     }).catch(function (e) {
       tNote = dbWhy(e) || ((e && e.code === 'invalid_argument') ? 'You can watch tournaments but not start one. Ask the owner for Contributor access.' : 'Could not start sharing. Check your connection and try again.'); tRefresh();
     });
@@ -2293,7 +2293,7 @@ var HELP = [
   { id: 'data', t: 'Your data', k: 'data privacy storage saved device codes',
     h: '<p>Rounds, courses and tournaments are stored in your phone’s browser storage, not on a server. When you share something live, a copy of that round or tournament is stored in the sharing database under its code until the host ends it. The app does not collect accounts, location or anything else.</p>' }
 ];
-var APP_VERSION = 36, UPD = { msg: '' };
+var APP_VERSION = 39, UPD = { msg: '' };
 /* ---------- round history and saved players ---------- */
 var HKEY = 'round-scorer-history', PKEY = 'round-scorer-people';
 var HX = { askDel: '', who: '', msg: '' }, histOpen = false;
@@ -2565,7 +2565,7 @@ function settingsRender() {
   h += peoplePanel();
   h += bkPanel();
   h += installBox();
-  h += '<section class="panel"><h2>About</h2><p class="hint">Links Mate, version ' + APP_VERSION + '.</p><div class="row"><button class="btn small" data-a="chkupd">Check for updates</button></div>' + (UPD.msg ? '<p class="hint" role="status">' + esc(UPD.msg) + '</p>' : '') + '</section>';
+  h += '<section class="panel"><h2>About</h2><p class="hint">Links Mate, version ' + APP_VERSION + '. <a href="https://links-mate.com/privacy.html" target="_blank" rel="noopener">Privacy policy</a></p><div class="row"><button class="btn small" data-a="chkupd">Check for updates</button></div>' + (UPD.msg ? '<p class="hint" role="status">' + esc(UPD.msg) + '</p>' : '') + '</section>';
   $app.innerHTML = h;
 }
 function helpRender() {
@@ -2784,6 +2784,20 @@ function detach() {
 }
 
 /* host / join / leave / end */
+var HOSTED_KEY = 'round-scorer-hosted', EXPIRE = { rounds: 7 * 864e5, tournaments: 180 * 864e5 };
+function hostedLoad() { try { var a = JSON.parse(localStorage.getItem(HOSTED_KEY) || '[]'); return Array.isArray(a) ? a.filter(function (x) { return x && EXPIRE[x.k] && typeof x.c === 'string' && typeof x.t === 'number'; }) : []; } catch (e) { return []; } }
+function hostedSave(a) { try { localStorage.setItem(HOSTED_KEY, JSON.stringify(a.slice(-60))); } catch (e) {} }
+function hostedAdd(kind, code) { var a = hostedLoad(); a.push({ k: kind, c: code, t: Date.now() }); hostedSave(a); }
+function hostedDrop(kind, code) { hostedSave(hostedLoad().filter(function (x) { return !(x.k === kind && x.c === code); })); }
+function sweepHosted() {
+  if (!DB) return;
+  var now = Date.now();
+  hostedLoad().forEach(function (x) {
+    if (now - x.t <= EXPIRE[x.k]) return;
+    try { DB.doc(x.k + '/' + x.c).delete().then(function () { hostedDrop(x.k, x.c); }, function () {}); } catch (e) {}
+  });
+}
+setTimeout(function () { try { sweepHosted(); } catch (e) {} }, 6000);
 function dbWhy(e) {
   var r = String(AUTH.err || '');
   if (/ADMIN_ONLY|OPERATION_NOT_ALLOWED/i.test(r)) return 'Anonymous sign-in is switched off in your Firebase project, so the app cannot start a round. In the Firebase console open Authentication, then Sign-in method, switch on Anonymous and try again.';
@@ -2801,7 +2815,7 @@ function startLive() {
     ref.get().then(function (s) {
       if (s.exists && tries++ < 4) return attempt();
       var doc = docFromState(); doc.host = myId; doc.createdAt = Date.now(); doc.v = 1;
-      return ref.set(doc).then(function () { attach(code); });
+      return ref.set(doc).then(function () { hostedAdd('rounds', code); attach(code); sweepHosted(); });
     }).catch(function (e) {
       liveStatus = '';
       notice = dbWhy(e) || ((e && e.code === 'invalid_argument') ? 'You can watch rounds but not start one. Ask the owner for Contributor access.' : 'Could not start the round. Check your connection and try again.');
@@ -2818,8 +2832,8 @@ function joinLive(raw) {
 function leaveLive(msg) { detach(); notice = msg || ''; render(); }
 function endRound(clear) {
   if (!live) return;
-  var ref = live.ref; endAsk = false;
-  ref.delete().then(function () { leaveLive(clear ? 'The round has ended for everyone. Your scores have been cleared.' : 'The round has ended for everyone. This screen keeps the final scores.'); if (clear) { clearScores(); render(); } })
+  var ref = live.ref, endCode = live.code; endAsk = false;
+  ref.delete().then(function () { hostedDrop('rounds', endCode); leaveLive(clear ? 'The round has ended for everyone. Your scores have been cleared.' : 'The round has ended for everyone. This screen keeps the final scores.'); if (clear) { clearScores(); render(); } })
     .catch(function () { notice = 'Could not end the round. Try again.'; render(); });
 }
 function copyCode() {
