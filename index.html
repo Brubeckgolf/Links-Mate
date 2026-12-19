@@ -228,7 +228,7 @@ function strokesOn(h, si, n) {
 function stablefordPts(par, gross, strokes) { return Math.max(0, 2 + par - (gross - strokes)); }
 function matchStatus(holes, hA, hB, sA, sB) {
   var n = holes.length, diff = Math.abs(hA - hB), aGets = hA > hB;
-  var lead = 0, thru = 0, perHole = [], closed = false;
+  var lead = 0, thru = 0, perHole = [], closed = false, all = [];
   for (var i = 0; i < n; i++) {
     var a = sA[i], b = sB[i];
     if (a == null || b == null) break;
@@ -239,10 +239,10 @@ function matchStatus(holes, hA, hB, sA, sB) {
     else if (a === 'X') r = -1;
     else if (b === 'X') r = 1;
     else { var na = a - sa, nb = b - sb; r = na < nb ? 1 : na > nb ? -1 : 0; }
-    lead += r; thru = i + 1; perHole.push(r);
-    if (Math.abs(lead) > n - thru) { closed = true; break; }
+    all.push(r);
+    if (!closed) { lead += r; thru = i + 1; perHole.push(r); if (Math.abs(lead) > n - thru) closed = true; }
   }
-  return { lead: lead, thru: thru, perHole: perHole, closed: closed, n: n };
+  return { lead: lead, thru: thru, perHole: perHole, closed: closed, n: n, all: all };
 }
 function matchText(m, nameA, nameB) {
   if (m.thru === 0) return 'Not started';
@@ -252,8 +252,15 @@ function matchText(m, nameA, nameB) {
   return m.lead === 0 ? 'All square after ' + m.thru : leader + ' ' + k + ' up after ' + m.thru;
 }
 
+/* Hambro: the match is decided as usual, but every hole is played and counted: holes won minus holes lost is a "goal difference". */
+function hamTally(m) { var w = 0, l = 0, h = 0, a = (m && m.all) || []; a.forEach(function (r) { if (r > 0) w++; else if (r < 0) l++; else h++; }); return { w: w, l: l, h: h, d: w - l, thru: a.length }; }
+function hamShort(m, nA, nB) { var t = hamTally(m); return 'holes ' + t.w + '-' + t.l + (t.d ? ' (' + (t.d > 0 ? nA : nB) + ' +' + Math.abs(t.d) + ')' : ' (level)'); }
+function hamText(m, nA, nB) {
+  var t = hamTally(m); if (!t.thru) return '';
+  return 'Hambro, ' + (t.thru === m.n ? 'all ' + t.thru + ' holes' : 'after ' + t.thru + ' holes') + ': ' + nA + ' won ' + t.w + ', ' + nB + ' won ' + t.l + ', ' + t.h + ' halved. ' + (t.d ? 'Hole difference: ' + (t.d > 0 ? nA : nB) + ' +' + Math.abs(t.d) + '.' : 'Hole difference: level.');
+}
 function teamMatchStatus(holes, A, B) {
-  var n = holes.length, lead = 0, thru = 0, perHole = [], closed = false;
+  var n = holes.length, lead = 0, thru = 0, perHole = [], closed = false, all = [];
   function best(team, i) {
     var b = null;
     for (var j = 0; j < team.length; j++) {
@@ -269,10 +276,10 @@ function teamMatchStatus(holes, A, B) {
     var a = best(A, i), b = best(B, i);
     if (a === undefined || b === undefined) break;
     var r = (a === null && b === null) ? 0 : a === null ? -1 : b === null ? 1 : a < b ? 1 : a > b ? -1 : 0;
-    lead += r; thru = i + 1; perHole.push(r);
-    if (Math.abs(lead) > n - thru) { closed = true; break; }
+    all.push(r);
+    if (!closed) { lead += r; thru = i + 1; perHole.push(r); if (Math.abs(lead) > n - thru) closed = true; }
   }
-  return { lead: lead, thru: thru, perHole: perHole, closed: closed, n: n };
+  return { lead: lead, thru: thru, perHole: perHole, closed: closed, n: n, all: all };
 }
 function teamStableford(holes, team, mode) {
   var n = holes.length, pts = 0, thru = 0, perHole = [];
@@ -368,7 +375,7 @@ function dedupeCustom(prefer) {
   if (drop[state.courseId]) state.courseId = drop[state.courseId];
   return true;
 }
-var state = { courseId: 'sample18', format: 'stableford', opt: '', track: false, hs: {}, tab: 'setup', hole: 0, matchA: '', matchB: '', q: '', region: 'All', pairs: false, skinsNet: true, skinsCarry: true,
+var state = { courseId: 'sample18', format: 'stableford', opt: '', track: false, hs: {}, tab: 'setup', hole: 0, matchA: '', matchB: '', q: '', region: 'All', pairs: false, skinsNet: true, skinsCarry: true, hambro: false,
   players: [{ id: 'p1', name: 'Player 1', hcp: 0 }], scores: {} };
 var ed = null, edErr = '', notice = '';
 
@@ -539,14 +546,14 @@ function pairProblem() {
 }
 function pointsMatchStatus(holes, A, B) {
   var ra = teamStableford(holes, A, 'sum'), rb = teamStableford(holes, B, 'sum');
-  var n = holes.length, lead = 0, thru = 0, perHole = [], closed = false;
+  var n = holes.length, lead = 0, thru = 0, perHole = [], closed = false, all = [];
   for (var i = 0; i < n; i++) {
     if (ra.perHole[i] == null || rb.perHole[i] == null) break;
     var r = ra.perHole[i] > rb.perHole[i] ? 1 : ra.perHole[i] < rb.perHole[i] ? -1 : 0;
-    lead += r; thru = i + 1; perHole.push(r);
-    if (Math.abs(lead) > n - thru) { closed = true; break; }
+    all.push(r);
+    if (!closed) { lead += r; thru = i + 1; perHole.push(r); if (Math.abs(lead) > n - thru) closed = true; }
   }
-  return { lead: lead, thru: thru, perHole: perHole, closed: closed, n: n };
+  return { lead: lead, thru: thru, perHole: perHole, closed: closed, n: n, all: all };
 }
 function pairMatch() {
   var ts = pairData(); if (ts.length !== 2) return null;
@@ -704,6 +711,7 @@ function setupView() {
     h += '<p class="hint">' + { bbmatch: 'Four-ball better-ball matchplay. Each hole goes to the pair with the lower better net score. Strokes are given off the lowest handicap in the match. If your competition uses a handicap allowance, enter the reduced handicaps above.', bbstable: 'Better-ball stableford. On each hole a pair scores the higher stableford points of its two partners.', combined: 'Combined stableford. On each hole a pair scores both partners\u2019 stableford points added together.', combmatch: 'Combined matchplay. On each hole the pair with the higher combined stableford points (both partners added together) wins the hole. Full handicaps are used, as in Combined stableford.' }[fm] + '</p>';
     var pp = pairProblem(); if (pp) h += '<p class="err">' + esc(pp) + '</p>';
   }
+  if (['match', 'bbmatch', 'combmatch'].indexOf(fm) >= 0) h += '<div class="seg" style="grid-template-columns:repeat(2,1fr);margin-top:8px"><button data-a="hambro" data-v="off" aria-pressed="' + !state.hambro + '">Standard</button><button data-a="hambro" data-v="on" aria-pressed="' + !!state.hambro + '">Hambro rules</button></div><p class="hint">' + (state.hambro ? 'Hambro: the match is won or lost as normal (for example 3 & 2), but you play and score every hole to the end. The holes won and lost over the whole round are counted as a hole difference, like a goal difference.' : 'Optional: keep counting holes after the match is decided, as a hole difference (Hambro rules).') + '</p>';
   h += '</section>';
   h += '<section class="panel"><h2>Extra stats</h2><div class="seg" style="grid-template-columns:repeat(2,1fr)"><button data-a="trk" data-v="off" aria-pressed="' + !state.track + '">Scores only</button><button data-a="trk" data-v="on" aria-pressed="' + !!state.track + '">Putts, fairways, greens</button></div><p class="hint">Optional. Adds putts, fairway and green-in-regulation buttons under each score on the Hole tab, with totals on the Result tab. Kept on this phone only.</p></section>';
   h += '<!--S:start--><div class="row"><button class="btn primary grow" data-a="start">Start round</button><button class="btn" data-a="newround">Clear scores</button></div>';
@@ -740,7 +748,7 @@ function dotsFor(p, i) {
 function pairBanner() {
   var prob = pairProblem();
   if (prob) return '<div class="note">' + esc(prob) + '</div>';
-  if (state.format === 'bbmatch' || state.format === 'combmatch') { var pm = pairMatch(); return pm ? '<div class="banner">' + esc(matchText(pm.m, pm.A.label, pm.B.label)) + '</div>' : ''; }
+  if (state.format === 'bbmatch' || state.format === 'combmatch') { var pm = pairMatch(); return pm ? '<div class="banner">' + esc(matchText(pm.m, pm.A.label, pm.B.label)) + '</div>' + (state.hambro && pm.m.thru ? '<p class="hint" style="margin:6px 2px">' + esc(hamText(pm.m, pm.A.label, pm.B.label)) + '</p>' : '') : ''; }
   var cm = state.format === 'combined' ? pairMatch() : null;
   return (cm ? '<div class="banner">Match: ' + esc(matchText(cm.m, cm.A.label, cm.B.label)) + '</div>' : '') + '<section class="panel"><h2>Pairs</h2>' + teamScores().map(function (t, k) {
     return '<div class="row" style="justify-content:space-between"><span><b>Team ' + (k + 1) + '</b> ' + esc(t.label) + '</span><span class="pill">' + t.pts + ' pts \u00B7 thru ' + t.thru + '</span></div>';
@@ -756,7 +764,7 @@ function holeView() {
   var out = '<section class="panel">' + strip + '<div class="holehead"><div><b>' + (i + 1) + '</b><span>Hole</span></div><div><b>' + h.par + '</b><span>Par</span></div><div><b>' + (h.si || '\u2013') + '</b><span>Stroke index</span></div><div><b>' + (h.yds || '\u2013') + '</b><span>' + (unit(c) === 'm' ? 'Metres' : 'Yards') + '</span></div></div></section>';
   if (state.format === 'match') {
     var md = matchData();
-    if (md) out += '<div class="banner">' + esc(matchText(md.m, md.A.name, md.B.name)) + '</div>';
+    if (md) out += '<div class="banner">' + esc(matchText(md.m, md.A.name, md.B.name)) + '</div>' + (state.hambro && md.m.thru ? '<p class="hint" style="margin:6px 2px">' + esc(hamText(md.m, md.A.name, md.B.name)) + '</p>' : '');
   }
   if (isPair()) out += pairBanner();
   if (state.format === 'skins') out += skinsBanner();
@@ -843,11 +851,11 @@ function pairResults() {
     if (!pm) return warn;
     var m = pm.m, strip = '';
     for (var i = 0; i < n; i++) {
-      var r = m.perHole[i];
+      var r = (state.hambro ? m.all : m.perHole)[i];
       strip += '<span class="' + (r === 1 ? 'a' : r === -1 ? 'b' : '') + '" title="Hole ' + (i + 1) + '">' + (r === undefined ? i + 1 : r === 1 ? '1' : r === -1 ? '2' : '\u00BD') + '</span>';
     }
     var gets = state.players.map(function (p) { var g = p.hcp - pm.low; return esc(p.name) + ' ' + (g > 0 ? '+' + g : '0'); }).join(' \u00B7 ');
-    return warn + '<section class="panel"><h2>' + fmtName() + '</h2><div class="big">' + esc(matchText(m, pm.A.label, pm.B.label)) + '</div>' +
+    return warn + '<section class="panel"><h2>' + fmtName() + '</h2><div class="big">' + esc(matchText(m, pm.A.label, pm.B.label)) + '</div>' + (state.hambro ? '<p><b>' + esc(hamText(m, pm.A.label, pm.B.label)) + '</b></p>' : '') +
       '<div class="row"><span class="pill">Team 1: ' + esc(pm.A.label) + '</span><span class="pill">Team 2: ' + esc(pm.B.label) + '</span></div>' +
       '<div class="mstrip">' + strip + '</div>' +
       '<p class="hint">' + (state.format === 'combmatch' ? 'Each hole goes to the pair with the higher combined stableford points (full handicaps); the strip shows which team won each hole.' : 'Each hole goes to the pair with the lower better net score; the strip shows which team won each hole. Strokes are given off the lowest handicap in the match (' + pm.low + '): ' + gets + '.') + ' A \u201C\u00BD\u201D is a halved hole.</p></section>';
@@ -941,10 +949,10 @@ function resultsView() {
     var m = md.m, diff = Math.abs(md.A.hcp - md.B.hcp), rec = md.A.hcp > md.B.hcp ? md.A : md.B;
     var strip = '';
     for (var i = 0; i < n; i++) {
-      var r = m.perHole[i];
+      var r = (state.hambro ? m.all : m.perHole)[i];
       strip += '<span class="' + (r === 1 ? 'a' : r === -1 ? 'b' : '') + '" title="Hole ' + (i + 1) + '">' + (r === undefined ? i + 1 : r === 1 ? 'A' : r === -1 ? 'B' : '½') + '</span>';
     }
-    return '<section class="panel"><h2>Matchplay</h2><div class="big">' + esc(matchText(m, md.A.name, md.B.name)) + '</div>' +
+    return '<section class="panel"><h2>Matchplay' + (state.hambro ? ' (Hambro)' : '') + '</h2><div class="big">' + esc(matchText(m, md.A.name, md.B.name)) + '</div>' + (state.hambro ? '<p><b>' + esc(hamText(m, md.A.name, md.B.name)) + '</b></p>' : '') +
       '<div class="row"><span class="pill">A: ' + esc(md.A.name) + ' (' + md.A.hcp + ')</span><span class="pill">B: ' + esc(md.B.name) + ' (' + md.B.hcp + ')</span></div>' +
       '<div class="mstrip">' + strip + '</div>' +
       '<p class="hint">' + (diff === 0 ? 'Equal handicaps, so no strokes are given.' : esc(rec.name) + ' receives ' + diff + ' stroke' + (diff > 1 ? 's' : '') + ', one on each of the ' + (diff > n ? 'lowest-index holes (and more on the hardest)' : 'hardest ' + diff + ' holes') + '.') + ' A "½" is a halved hole.</p></section>';
@@ -1076,6 +1084,7 @@ document.addEventListener('click', function (e) {
   if (a === 'tab') state.tab = t.dataset.v;
   else if (a === 'fmt') state.format = t.dataset.v;
   else if (a === 'opt') state.opt = t.dataset.v;
+  else if (a === 'hambro') state.hambro = t.dataset.v === 'on';
   else if (a === 'trk') state.track = t.dataset.v === 'on';
   else if (a === 'pt') { var cp = hsGet(p, state.hole).pt; hsSet(p, state.hole, 'pt', cp == null ? 2 : Math.max(0, Math.min(9, cp + (t.dataset.d === '1' ? 1 : -1)))); }
   else if (a === 'fw') { var cf = hsGet(p, state.hole).fw; hsSet(p, state.hole, 'fw', cf == null ? 1 : cf === 1 ? 0 : null); }
@@ -1196,17 +1205,19 @@ function addPos(rows, key) {
   rows.forEach(function (r, i) { r.pos = (i > 0 && rows[i - 1][key] === r[key]) ? rows[i - 1].pos : i + 1; });
   return rows;
 }
-function rrTable(ids, matches) {
-  var m = {}; ids.forEach(function (id, k) { m[id] = { id: id, k: k, p: 0, w: 0, h: 0, l: 0, pts: 0 }; });
+function rrTable(ids, matches, hambro) {
+  var m = {}; ids.forEach(function (id, k) { m[id] = { id: id, k: k, p: 0, w: 0, h: 0, l: 0, pts: 0, hd: 0 }; });
   matches.forEach(function (x) {
     if (!x.res || !m[x.a] || !m[x.b]) return;
     var A = m[x.a], B = m[x.b]; A.p++; B.p++;
+    if (x.hb && typeof x.hb.a === 'number' && typeof x.hb.b === 'number') { A.hd += x.hb.a - x.hb.b; B.hd += x.hb.b - x.hb.a; }
     if (x.res.w === 'a') { A.w++; B.l++; A.pts += 2; }
     else if (x.res.w === 'b') { B.w++; A.l++; B.pts += 2; }
     else { A.h++; B.h++; A.pts += 1; B.pts += 1; }
   });
   var rows = ids.map(function (id) { return m[id]; });
-  rows.sort(function (x, y) { return (y.pts - x.pts) || (y.w - x.w) || (x.k - y.k); });
+  rows.sort(function (x, y) { return (y.pts - x.pts) || (hambro ? y.hd - x.hd : 0) || (y.w - x.w) || (x.k - y.k); });
+  if (hambro) { rows.forEach(function (r, i) { r.pos = (i > 0 && rows[i - 1].pts === r.pts && rows[i - 1].hd === r.hd) ? rows[i - 1].pos : i + 1; }); return rows; }
   return addPos(rows, 'pts');
 }
 function pickBest(vals, best) {
@@ -1274,12 +1285,13 @@ function buildBracket(seeds, res) {
 }
 function roundName(len) { return len === 1 ? 'Final' : len === 2 ? 'Semi-finals' : len === 4 ? 'Quarter-finals' : 'Round of ' + (len * 2); }
 function cupTotals(sessions) {
-  var a = 0, b = 0, played = 0, total = 0;
+  var a = 0, b = 0, played = 0, total = 0, hda = 0, hdn = 0;
   sessions.forEach(function (s) { s.matches.forEach(function (m) {
     total++;
+    if (m.hb && typeof m.hb.a === 'number' && typeof m.hb.b === 'number') { hda += m.hb.a - m.hb.b; hdn++; }
     if (m.res) { played++; if (m.res.w === 'a') a++; else if (m.res.w === 'b') b++; else { a += 0.5; b += 0.5; } }
   }); });
-  return { a: a, b: b, played: played, total: total, target: Math.floor(total / 2) + 1 };
+  return { a: a, b: b, played: played, total: total, target: Math.floor(total / 2) + 1, hda: hda, hdn: hdn };
 }
 function cupStatus(tot) {
   if (!tot.total) return { code: 'none' };
@@ -1290,13 +1302,14 @@ function cupStatus(tot) {
 }
 function cupRecords(sessions) {
   var r = {};
-  function bump(id, k, pts) { var x = r[id] || (r[id] = { id: id, w: 0, h: 0, l: 0, pts: 0, played: 0 }); x[k]++; x.pts += pts; x.played++; }
+  function bump(id, k, pts, hd) { var x = r[id] || (r[id] = { id: id, w: 0, h: 0, l: 0, pts: 0, played: 0, hd: 0 }); x[k]++; x.pts += pts; x.played++; x.hd += hd || 0; }
   sessions.forEach(function (s) { s.matches.forEach(function (m) {
     if (!m.res) return;
     var A = m.res.w === 'a' ? ['w', 1] : m.res.w === 'b' ? ['l', 0] : ['h', 0.5];
     var B = m.res.w === 'b' ? ['w', 1] : m.res.w === 'a' ? ['l', 0] : ['h', 0.5];
-    (m.a || []).forEach(function (id) { if (id) bump(id, A[0], A[1]); });
-    (m.b || []).forEach(function (id) { if (id) bump(id, B[0], B[1]); });
+    var hdv = m.hb && typeof m.hb.a === 'number' && typeof m.hb.b === 'number' ? m.hb.a - m.hb.b : 0;
+    (m.a || []).forEach(function (id) { if (id) bump(id, A[0], A[1], hdv); });
+    (m.b || []).forEach(function (id) { if (id) bump(id, B[0], B[1], -hdv); });
   }); });
   return Object.keys(r).map(function (k) { return r[k]; }).sort(function (x, y) { return (y.pts - x.pts) || (y.w - x.w) || (x.l - y.l); });
 }
@@ -1359,8 +1372,35 @@ function tseg(act, cur, items, cls) {
 function tsel(attrs, opts, cur) {
   return '<select ' + attrs + '>' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(cur) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>';
 }
+/* An eclectic can run alongside a league or knockout: same rounds, hole-by-hole scores, its own table. */
+/* Hambro in tournaments: hole tallies per match, on top of the win / halve result. a / b follow the sides of the match. */
+function hbOK(t) { return t.kind === 'cup' || t.kind === 'ko' || t.ltype === 'simple' || t.ltype === 'rr'; }
+function hbHold(t, scope, id) {
+  if (scope === 'rr') { var m = t.rr.matches.filter(function (x) { return x.id === id; })[0]; return m ? { o: m, k: 'hb' } : null; }
+  if (scope === 'cup') { var p = id.split('|'), s = t.cup.sessions.filter(function (x) { return x.id === p[0]; })[0], mm = s && s.matches[+p[1]]; return mm ? { o: mm, k: 'hb' } : null; }
+  if (scope === 'ko') { if (!t.ko) return null; t.ko.hb = t.ko.hb || {}; return { o: t.ko.hb, k: id }; }
+  return null;
+}
+function hbGet(t, scope, id) { if (scope === 'ko' && !(t.ko && t.ko.hb)) return null; var h = hbHold(t, scope, id); return h && h.o[h.k] ? h.o[h.k] : null; }
+function hbSet(t, scope, id, side, raw) {
+  var h = hbHold(t, scope, id); if (!h) return;
+  var n = parseInt(raw, 10), cur = h.o[h.k] || { a: null, b: null };
+  cur[side] = (n >= 0 && n <= 36) ? n : null;
+  if (cur.a === null && cur.b === null) delete h.o[h.k]; else h.o[h.k] = cur;
+}
+function hbBoth(hb) { return !!hb && typeof hb.a === 'number' && typeof hb.b === 'number'; }
+function hbText(hb, nA, nB) { if (!hbBoth(hb)) return ''; var d = hb.a - hb.b; return 'holes ' + hb.a + '-' + hb.b + (d ? ' (' + (d > 0 ? nA : nB) + ' +' + Math.abs(d) + ')' : ' (level)'); }
+function hbInputs(t, scope, id, nA, nB) {
+  if (!t.hambro) return '';
+  var hb = hbGet(t, scope, id) || {};
+  function box(side, lab) { return '<label class="f grow">' + esc(lab) + ' holes won<input type="number" inputmode="numeric" min="0" max="36" data-tf="hb" data-s="' + scope + '" data-i="' + esc(id) + '" data-side="' + side + '" value="' + (typeof hb[side] === 'number' ? hb[side] : '') + '"></label>'; }
+  return '<div class="row">' + box('a', nA) + box('b', nB) + '</div>';
+}
+function sideEcl(t) { return !!(t.ecl && t.ltype !== 'ecl' && t.kind !== 'cup'); }
+function eclRows(t) { return eclTable(t.players.map(function (p) { return p.id; }), t.ecl.holes, t.rounds, eclHcps(t), t.ecl.mode); }
 function tidy(t) {
   var tabs = t.kind === 'cup' ? [['teams', 'Teams'], ['sessions', 'Sessions'], ['score', 'Score']] : t.kind === 'ko' ? [['players', 'Players'], ['ko', 'Bracket']] : [['players', 'Players'], ['league', 'League'], ['ko', 'Knockout']];
+  if (sideEcl(t)) tabs.splice(tabs.length - 1, 0, ['ecl', 'Eclectic']);
   if (!t.tab || !tabs.some(function (x) { return x[0] === t.tab; })) t.tab = tabs[0][0];
   return tabs;
 }
@@ -1393,7 +1433,7 @@ function leagueRows(t) {
   if (t.ltype === 'stab') return stabTable(ids, t.rounds, t.best);
   if (t.ltype === 'ecl') return eclTable(ids, t.ecl.holes, t.rounds, eclHcps(t), t.ecl.mode);
   if (t.ltype === 'oom') return oomTable(ids, t.rounds, t.higher !== false, parsePts(t.pts), t.best);
-  return rrTable(ids, t.rr.matches);
+  return rrTable(ids, t.rr.matches, !!t.hambro);
 }
 function rrNeedsRegen(t) {
   var want = {}; var ids = t.players.map(function (p) { return p.id; });
@@ -1413,6 +1453,8 @@ function tHome() {
   var out = tlJoinPanel() + '<section class="panel"><h2>New tournament</h2>' +
     '<label class="f">Name<input type="text" id="tn-name" data-tf="dname" value="' + esc(d.name) + '" placeholder="e.g. Club Championship 2027"></label>' +
     tseg('dkind', d.kind, [['league', 'League (+ knockout)'], ['ko', 'Knockout'], ['cup', 'Ryder Cup style']]);
+  var eclOk = (d.kind === 'league' && d.ltype !== 'ecl') || d.kind === 'ko';
+  var hbOk = d.kind === 'ko' || d.kind === 'cup' || (d.kind === 'league' && (d.ltype === 'simple' || d.ltype === 'rr'));
   if (d.kind === 'league') {
     out += tseg('dltype', d.ltype, [['simple', 'Simple league'], ['rr', 'Matchplay round-robin'], ['stab', 'Stableford season'], ['oom', 'Order of merit'], ['ecl', 'Eclectic']]) +
       '<p class="hint">' + (d.ltype === 'simple' ? 'The easy one: add players, then record any match between two of them as it happens. Win 2 points, halved 1, loss 0, and the table does the rest.' : d.ltype === 'rr' ? 'Everyone plays everyone head to head. Win 2 points, halved 1, loss 0. Fixtures are made for you.' :
@@ -1425,11 +1467,15 @@ function tHome() {
   } else {
     out += '<p class="hint">Two teams, several sessions of four-ball, foursomes and singles. Each match is worth a point (half for a halve) and the first team past half the points wins the cup.</p>';
   }
+  if (eclOk) out += '<label class="f" style="margin-top:10px">Eclectic alongside</label>' + tseg('decl', d.ecl ? 'on' : 'off', [['off', 'No'], ['on', 'Also run an eclectic']], 'two') +
+    '<p class="hint">' + (d.ecl ? 'Adds an Eclectic tab. Type hole-by-hole scores for each round and it builds everyone’s best card across all the rounds, on the side of the main competition. You can switch it on or off later.' : 'Optional: a second competition from the same rounds, taking each player’s best score on every hole.') + '</p>';
+  if (hbOk) out += '<label class="f" style="margin-top:10px">Hambro rules</label>' + tseg('dhb', d.hambro ? 'on' : 'off', [['off', 'Standard'], ['on', 'Hambro rules']], 'two') +
+    '<p class="hint">' + (d.hambro ? 'Matches are won and lost as normal, but you also record the holes each side won over the whole round, even after the match was decided. The hole difference splits ties in the table.' : 'Optional: add a hole difference (like a goal difference) from every hole played.') + '</p>';
   out += '<button class="btn primary" data-ta="create">Create tournament</button></section>';
   if (T.list.length) {
     out += '<section class="panel"><h2>Your tournaments</h2>' + T.list.map(function (t) {
       var kind = t.kind === 'cup' ? 'Ryder Cup style' : t.kind === 'ko' ? 'Knockout' : t.ltype === 'simple' ? 'Simple league' : t.ltype === 'stab' ? 'Stableford season' : t.ltype === 'oom' ? 'Order of merit' : t.ltype === 'ecl' ? 'Eclectic' : 'Round-robin';
-      return '<button class="lib-item" data-ta="open" data-i="' + t.id + '"><span>' + esc(t.name) + '<small>' + kind + ' · ' + t.players.length + ' players</small></span><span class="par">Open</span></button>';
+      return '<button class="lib-item" data-ta="open" data-i="' + t.id + '"><span>' + esc(t.name) + '<small>' + kind + (sideEcl(t) ? ' + eclectic' : '') + ' · ' + t.players.length + ' players</small></span><span class="par">Open</span></button>';
     }).join('') + '</section>';
   }
   return out;
@@ -1452,6 +1498,8 @@ function tPlayers(t) {
 function tSettings(t) { return tlPanel(t) + tSettings0(t); }
 function tSettings0(t) {
   var out = '<section class="panel"><h2>Tournament</h2><label class="f">Name<input type="text" data-tf="tname" value="' + esc(t.name) + '"></label>' +
+    (t.kind !== 'cup' && t.ltype !== 'ecl' ? '<label class="f" style="margin-top:10px">Eclectic alongside</label>' + tseg('teclo', t.ecl ? 'on' : 'off', [['off', 'Off'], ['on', 'Also run an eclectic']], 'two') + '<p class="hint">' + (t.ecl ? 'The Eclectic tab shows each player’s best score on every hole across the rounds. Switching it off hides the tab but keeps any hole scores.' : 'Adds an Eclectic tab, using hole-by-hole scores from the same rounds.') + '</p>' : '') +
+    (hbOK(t) ? '<label class="f" style="margin-top:10px">Hambro rules</label>' + tseg('thb', t.hambro ? 'on' : 'off', [['off', 'Standard'], ['on', 'Hambro rules']], 'two') + '<p class="hint">' + (t.hambro ? 'Each match also takes the holes won by each side over the whole round. Switching it off hides the boxes but keeps what you typed.' : 'Adds boxes for the holes each side won over the whole round, for a hole difference that splits ties.') + '</p>' : '') +
     '<p class="hint">Start over without retyping everyone: <b>Clear all results</b> keeps the players' + (t.kind === 'cup' ? ' and teams' : '') + ' and removes every result' + (t.kind === 'cup' ? ' from the sessions' : ', score and bracket') + '.</p><div class="row">' +
     (tAsk === 'resetres' ? '<span class="err">Remove all results?</span><button class="btn small danger" data-ta="resetresok">Yes, clear them</button><button class="btn small" data-ta="ask" data-v="">Cancel</button>' : '<button class="btn small" data-ta="ask" data-v="resetres">Clear all results</button>') + '</div><div class="row">';
   if (tAsk === 'delT') out += '<span class="err">Delete this tournament and all its results?</span><button class="btn small danger" data-ta="delTok">Yes, delete</button><button class="btn small" data-ta="ask" data-v="">Cancel</button>';
@@ -1459,12 +1507,12 @@ function tSettings0(t) {
   return out + '</div></section>';
 }
 
-function rankTable(t, rows) {
-  var head, body;
-  if (t.ltype === 'rr' || t.ltype === 'simple') {
-    head = '<tr><th>#</th><th class="l">Player</th><th>P</th><th>W</th><th>H</th><th>L</th><th>Pts</th></tr>';
-    body = rows.map(function (r) { return '<tr><td class="pos">' + r.pos + '</td><td class="l">' + esc(pn(t, r.id)) + '</td><td>' + r.p + '</td><td>' + r.w + '</td><td>' + r.h + '</td><td>' + r.l + '</td><td><b>' + r.pts + '</b></td></tr>'; }).join('');
-  } else if (t.ltype === 'ecl') {
+function rankTable(t, rows, kind) {
+  var head, body, lt = kind || t.ltype;
+  if (lt === 'rr' || lt === 'simple') {
+    head = '<tr><th>#</th><th class="l">Player</th><th>P</th><th>W</th><th>H</th><th>L</th><th>Pts</th>' + (t.hambro ? '<th title="Hole difference">HD</th>' : '') + '</tr>';
+    body = rows.map(function (r) { return '<tr><td class="pos">' + r.pos + '</td><td class="l">' + esc(pn(t, r.id)) + '</td><td>' + r.p + '</td><td>' + r.w + '</td><td>' + r.h + '</td><td>' + r.l + '</td><td><b>' + r.pts + '</b></td>' + (t.hambro ? '<td>' + (r.hd > 0 ? '+' + r.hd : r.hd) + '</td>' : '') + '</tr>'; }).join('');
+  } else if (lt === 'ecl') {
     var parSum = t.ecl.holes.reduce(function (a, h) { return a + h.par; }, 0), nH = t.ecl.holes.length;
     head = '<tr><th>#</th><th class="l">Player</th><th>' + (t.ecl.mode === 'stab' ? 'Points' : 'Total') + '</th>' + (t.ecl.mode === 'stab' ? '' : '<th>To par</th>') + '<th>Holes</th></tr>';
     body = rows.map(function (r) {
@@ -1472,7 +1520,7 @@ function rankTable(t, rows) {
       return '<tr' + (r.full ? '' : ' style="color:var(--muted)"') + '><td class="pos">' + (r.done ? r.pos : '\u2013') + '</td><td class="l">' + esc(pn(t, r.id)) + '</td><td><b>' + (r.done ? r.total : '\u2013') + '</b></td>' + (t.ecl.mode === 'stab' ? '' : '<td>' + (r.full ? tps : '\u2013') + '</td>') + '<td>' + r.done + '/' + nH + '</td></tr>';
     }).join('');
   } else {
-    head = '<tr><th>#</th><th class="l">Player</th>' + t.rounds.map(function (r, i) { return '<th>' + esc(r.name || 'R' + (i + 1)) + '</th>'; }).join('') + '<th>' + (t.ltype === 'stab' ? 'Total' : 'Pts') + '</th></tr>';
+    head = '<tr><th>#</th><th class="l">Player</th>' + t.rounds.map(function (r, i) { return '<th>' + esc(r.name || 'R' + (i + 1)) + '</th>'; }).join('') + '<th>' + (lt === 'stab' ? 'Total' : 'Pts') + '</th></tr>';
     body = rows.map(function (r) {
       return '<tr><td class="pos">' + r.pos + '</td><td class="l">' + esc(pn(t, r.id)) + '</td>' + r.vals.map(function (v, i) {
         return '<td' + (v != null && !r.counted[i] ? ' style="color:var(--muted);text-decoration:line-through"' : '') + '>' + (v == null ? '–' : fmtn(v)) + '</td>';
@@ -1483,11 +1531,11 @@ function rankTable(t, rows) {
 }
 function matchCardRR(t, m) {
   var A = pn(t, m.a), B = pn(t, m.b);
-  return '<div class="tm"><div class="hint">' + esc(strokeHint(t, m.a, m.b)) + '</div>' + resControl('rr', m.id, m.res, A, B, true) +
-    (m.res ? '<div class="rtext">' + esc(resText(m.res, A, B)) + '</div>' : '') + '</div>';
+  return '<div class="tm"><div class="hint">' + esc(strokeHint(t, m.a, m.b)) + '</div>' + resControl('rr', m.id, m.res, A, B, true) + hbInputs(t, 'rr', m.id, A, B) +
+    (m.res ? '<div class="rtext">' + esc(resText(m.res, A, B)) + (t.hambro && hbBoth(m.hb) ? ' · ' + esc(hbText(m.hb, A, B)) : '') + '</div>' : '') + '</div>';
 }
 
-function eclTableHTML(t) { return rankTable(t, leagueRows(t)); }
+function eclTableHTML(t) { return rankTable(t, t.ltype === 'ecl' ? leagueRows(t) : eclRows(t), 'ecl'); }
 function eclHint(t) {
   var m = t.ecl.mode, noSI = t.ecl.holes.some(function (h) { return !h.si; });
   return (m === 'gross' ? 'Gross: the lowest number of strokes taken on each hole in any round, added up. Lowest total wins.' : m === 'net' ? 'Net: each hole’s best score after handicap strokes (given by stroke index), added up. Lowest total wins.' : 'Stableford: the most points scored on each hole in any round, added up. Highest wins.') +
@@ -1510,7 +1558,7 @@ function tEcl(t, rows) {
         return '<tr><td>' + (i + 1) + '</td><td>' + h.par + '</td><td><b>' + (row.best[i] === null ? '–' : row.best[i]) + '</b></td><td class="l">' + esc(rn) + '</td></tr>';
       }).join('') + '<tr><td colspan="2"><b>Total</b></td><td><b>' + row.total + '</b></td><td class="l">' + row.done + '/' + n + ' holes</td></tr></table></div></section>';
   }
-  out += '<section class="panel"><h2>Rounds</h2><p class="hint">Add a round, pick a player and type their score on each hole. Or play the round in the Single round screen and use <b>Fill from the round just played</b>: players are matched by name.</p>';
+  out += '<section class="panel"><h2>Rounds</h2>' + (sideEcl(t) ? '<p class="hint">These are the same rounds as the rest of the tournament. Rounds added or deleted here appear there too. Hole scores only feed the eclectic; the main table keeps using the round scores you enter for it.</p>' : '') + '<p class="hint">Add a round, pick a player and type their score on each hole. Or play the round in the Single round screen and use <b>Fill from the round just played</b>: players are matched by name.</p>';
   t.rounds.forEach(function (r, ri) {
     var pid = tpl(t, t.es && t.es[r.id]) ? t.es[r.id] : t.players[0].id, arr = (r.h && r.h[pid]) || [];
     out += '<div class="tm"><div class="row"><input type="text" class="grow" data-tf="rname" data-r="' + ri + '" value="' + esc(r.name || 'Round ' + (ri + 1)) + '" aria-label="Round name"><button class="btn small danger" data-ta="delr" data-i="' + ri + '">Delete</button></div>' +
@@ -1542,18 +1590,19 @@ function tLeague(t) {
   var rows = leagueRows(t);
   if (t.ltype === 'simple') {
     var opts = [['', '\u2014 choose \u2014']].concat(t.players.map(function (p) { return [p.id, p.name]; })), sl = t.sl || {}, okp = sl.a && sl.b && sl.a !== sl.b && tpl(t, sl.a) && tpl(t, sl.b), na = okp ? pn(t, sl.a) : 'Player 1', nb = okp ? pn(t, sl.b) : 'Player 2';
-    out += '<section class="panel"><h2>Table</h2>' + rankTable(t, rows) + '<p class="hint">Win 2, halved 1, loss 0. Ties on points are split by wins.</p></section>' +
+    out += '<section class="panel"><h2>Table</h2>' + rankTable(t, rows) + '<p class="hint">' + (t.hambro ? 'Win 2, halved 1, loss 0. Ties on points are split by HD, the Hambro hole difference (holes won minus holes lost, counting every hole played even after the match was decided), then by wins.' : 'Win 2, halved 1, loss 0. Ties on points are split by wins.') + '</p></section>' +
       '<section class="panel"><h2>Add a result</h2><div class="row"><label class="f grow">Player 1' + tsel('data-tf="sla"', opts, sl.a || '') + '</label><label class="f grow">Player 2' + tsel('data-tf="slb"', opts, sl.b || '') + '</label></div>' +
+      (t.hambro ? '<div class="row">' + ['a', 'b'].map(function (sd) { var hv = sl.hb && typeof sl.hb[sd] === 'number' ? sl.hb[sd] : ''; return '<label class="f grow">' + esc(sd === 'a' ? na : nb) + ' holes won<input type="number" inputmode="numeric" min="0" max="36" data-tf="slh" data-side="' + sd + '" value="' + hv + '"></label>'; }).join('') + '</div>' : '') +
       '<div class="seg">' + [['a', na + ' won'], ['h', 'Halved'], ['b', nb + ' won']].map(function (x) { return '<button data-ta="slres" data-v="' + x[0] + '"' + (okp ? '' : ' disabled') + ' aria-pressed="false">' + esc(x[1]) + '</button>'; }).join('') + '</div>' +
       (sl.a && sl.a === sl.b ? '<p class="err">Choose two different players.</p>' : '') + '</section>';
     var log = t.rr.matches.filter(function (m) { return tpl(t, m.a) && tpl(t, m.b); }).slice().reverse();
     if (log.length) out += '<section class="panel"><h2>Results</h2>' + log.map(function (m) {
-      var A = pn(t, m.a), B = pn(t, m.b), line = A + ' v ' + B + ': ' + (m.res.w === 'h' ? 'halved' : (m.res.w === 'a' ? A : B) + ' won');
+      var A = pn(t, m.a), B = pn(t, m.b), line = A + ' v ' + B + ': ' + (m.res.w === 'h' ? 'halved' : (m.res.w === 'a' ? A : B) + ' won') + (t.hambro && hbBoth(m.hb) ? ', ' + hbText(m.hb, A, B) : '');
       return '<div class="row"><span class="grow">' + esc(line) + '</span><button class="btn small danger" data-ta="slx" data-i="' + esc(m.id) + '">Delete</button></div>';
     }).join('') + '</section>';
   } else if (t.ltype === 'rr') {
     var regen = !t.rr.matches.length || rrNeedsRegen(t);
-    out += '<section class="panel"><h2>Table</h2>' + rankTable(t, rows) + '<p class="hint">Win 2, halved 1, loss 0. Ties on points are split by wins.</p></section>';
+    out += '<section class="panel"><h2>Table</h2>' + rankTable(t, rows) + '<p class="hint">' + (t.hambro ? 'Win 2, halved 1, loss 0. Ties on points are split by HD, the Hambro hole difference (holes won minus holes lost, counting every hole played even after the match was decided), then by wins.' : 'Win 2, halved 1, loss 0. Ties on points are split by wins.') + '</p></section>';
     out += '<section class="panel"><h2>Fixtures</h2>' +
       (regen ? '<p class="note">' + (t.rr.matches.length ? 'The players have changed. Update the fixtures to include everyone (existing results are kept).' : 'Make the fixtures: every player meets every other player once.') + '</p><button class="btn primary" data-ta="gen">' + (t.rr.matches.length ? 'Update fixtures' : 'Generate fixtures') + '</button>' : '');
     var lastR = 0; t.rr.matches.filter(function (m) { return tpl(t, m.a) && tpl(t, m.b); }).forEach(function (m) { if (m.r !== lastR) { out += '</section><section class="panel"><h2>Round ' + m.r + '</h2>'; lastR = m.r; } out += matchCardRR(t, m); });
@@ -1589,8 +1638,8 @@ function koMatchCard(t, m, br) {
   if (m.bye) return '<div class="tm"><div class="rtext">' + esc(pn(t, m.w)) + ' has a bye</div></div>';
   if (!m.a || !m.b) return '<div class="tm"><div class="hint">' + esc(lab(m.a, m.sa)) + ' v ' + esc(lab(m.b, m.sb)) + '</div></div>';
   var A = pn(t, m.a), B = pn(t, m.b), res = m.w ? { w: m.w === m.a ? 'a' : 'b', txt: m.txt } : null;
-  return '<div class="tm"><div class="hint">' + esc(strokeHint(t, m.a, m.b)) + '</div>' + resControl('ko', m.id, res, lab(m.a, m.sa), lab(m.b, m.sb), false) +
-    (res ? '<div class="rtext">' + esc(resText(res, A, B)) + '</div>' : '') + '</div>';
+  return '<div class="tm"><div class="hint">' + esc(strokeHint(t, m.a, m.b)) + '</div>' + resControl('ko', m.id, res, lab(m.a, m.sa), lab(m.b, m.sb), false) + hbInputs(t, 'ko', m.id, A, B) +
+    (res ? '<div class="rtext">' + esc(resText(res, A, B)) + (t.hambro && hbBoth(hbGet(t, 'ko', m.id)) ? ' · ' + esc(hbText(hbGet(t, 'ko', m.id), A, B)) : '') + '</div>' : '') + '</div>';
 }
 function tKO(t) {
   var out = '';
@@ -1646,7 +1695,7 @@ function cupMatchCard(t, s, m, mi) {
   function names(arr) { return arr.map(function (id) { return pn(t, id); }).join(' & '); }
   var nA = names(m.a), nB = names(m.b);
   return '<div class="tm"><div class="hint">' + esc(A) + '</div>' + side('a', 0) + '<div class="hint">' + esc(B) + '</div>' + side('b', 1) +
-    resControl('cup', s.id + '|' + mi, m.res, A, B, true) + (m.res ? '<div class="rtext">' + esc(m.res.w === 'h' ? 'Halved' : (m.res.w === 'a' ? A + ' (' + nA + ')' : B + ' (' + nB + ')') + ' won' + (m.res.txt ? ' ' + m.res.txt : '')) + '</div>' : '') + '</div>';
+    resControl('cup', s.id + '|' + mi, m.res, A, B, true) + hbInputs(t, 'cup', s.id + '|' + mi, A, B) + (m.res ? '<div class="rtext">' + esc(m.res.w === 'h' ? 'Halved' : (m.res.w === 'a' ? A + ' (' + nA + ')' : B + ' (' + nB + ')') + ' won' + (m.res.txt ? ' ' + m.res.txt : '')) + (t.hambro && hbBoth(m.hb) ? ' · ' + esc(hbText(m.hb, A, B)) : '') + '</div>' : '') + '</div>';
 }
 function tSessions(t) {
   var c = t.cup, out = '';
@@ -1673,19 +1722,21 @@ function tScore(t) {
   var pa = tot.total ? Math.min(100, tot.a / tot.total * 100) : 0, pb = tot.total ? Math.min(100, tot.b / tot.total * 100) : 0;
   var out = '<section class="panel"><h2>Scoreboard</h2><div class="cupscore"><div><b>' + fmtn(tot.a) + '</b><span>' + esc(A) + '</span></div><div class="vs">v</div><div class="b"><b>' + fmtn(tot.b) + '</b><span>' + esc(B) + '</span></div></div>' +
     '<div class="cupbar" role="img" aria-label="' + esc(A) + ' ' + fmtn(tot.a) + ', ' + esc(B) + ' ' + fmtn(tot.b) + '"><i style="width:' + pa + '%"></i><i class="b" style="width:' + pb + '%"></i></div>' +
-    '<div class="banner">' + esc(msg) + '</div><p class="hint">' + tot.played + ' of ' + tot.total + ' matches played.</p></section>';
+    '<div class="banner">' + esc(msg) + '</div><p class="hint">' + tot.played + ' of ' + tot.total + ' matches played.</p>' +
+    (t.hambro && tot.hdn ? '<p class="hint"><b>Hambro hole difference:</b> ' + (tot.hda === 0 ? 'level' : esc(tot.hda > 0 ? A : B) + ' +' + Math.abs(tot.hda)) + ' over ' + tot.hdn + ' match' + (tot.hdn === 1 ? '' : 'es') + '.' + (st.code === 'tie' && tot.hda ? ' The cup is level on points: on hole difference ' + esc(tot.hda > 0 ? A : B) + ' would edge it.' : '') + '</p>' : '') + '</section>';
   if (c.sessions.length) {
     out += '<section class="panel"><h2>By session</h2><div class="scroll"><table><tr><th class="l">Session</th><th>' + esc(A) + '</th><th>' + esc(B) + '</th></tr>' + c.sessions.map(function (s) { var x = cupTotals([s]); return '<tr><td class="l">' + esc(s.name) + '</td><td>' + fmtn(x.a) + '</td><td>' + fmtn(x.b) + '</td></tr>'; }).join('') + '</table></div></section>';
   }
   var rec = cupRecords(c.sessions);
-  if (rec.length) out += '<section class="panel"><h2>Player records</h2><div class="scroll"><table><tr><th class="l">Player</th><th>W</th><th>H</th><th>L</th><th>Pts</th></tr>' + rec.map(function (r) {
-    var p = tpl(t, r.id); return '<tr><td class="l">' + esc(p ? p.name : '?') + (p ? ' <small class="si">' + esc(c.teams[p.team || 0].name) + '</small>' : '') + '</td><td>' + r.w + '</td><td>' + r.h + '</td><td>' + r.l + '</td><td><b>' + fmtn(r.pts) + '</b></td></tr>';
+  if (rec.length) out += '<section class="panel"><h2>Player records</h2><div class="scroll"><table><tr><th class="l">Player</th><th>W</th><th>H</th><th>L</th><th>Pts</th>' + (t.hambro ? '<th title="Hole difference">HD</th>' : '') + '</tr>' + rec.map(function (r) {
+    var p = tpl(t, r.id); return '<tr><td class="l">' + esc(p ? p.name : '?') + (p ? ' <small class="si">' + esc(c.teams[p.team || 0].name) + '</small>' : '') + '</td><td>' + r.w + '</td><td>' + r.h + '</td><td>' + r.l + '</td><td><b>' + fmtn(r.pts) + '</b></td>' + (t.hambro ? '<td>' + (r.hd > 0 ? '+' + r.hd : r.hd) + '</td>' : '') + '</tr>';
   }).join('') + '</table></div></section>';
   return out;
 }
 
 function tView(t) {
   if (t.kind === 'cup') return t.tab === 'sessions' ? tSessions(t) : t.tab === 'score' ? tScore(t) : tTeams(t);
+  if (t.tab === 'ecl' && sideEcl(t)) return t.players.length ? tEcl(t, eclRows(t)) : '<section class="panel"><h2>Eclectic</h2><p class="hint">Add the players first (Players tab).</p></section>';
   return t.tab === 'league' && t.kind !== 'ko' ? tLeague(t) : t.tab === 'ko' ? tKO(t) : tPlayers(t);
 }
 function tourRender() {
@@ -1704,8 +1755,8 @@ function tourRender() {
 }
 
 function resetResults(t) {
-  if (t.kind === 'cup') { t.cup.sessions.forEach(function (s) { s.matches.forEach(function (m) { m.res = null; }); }); return; }
-  t.rr.matches.forEach(function (m) { m.res = null; });
+  if (t.kind === 'cup') { t.cup.sessions.forEach(function (s) { s.matches.forEach(function (m) { m.res = null; delete m.hb; }); }); return; }
+  t.rr.matches.forEach(function (m) { m.res = null; delete m.hb; });
   if (t.ltype === 'simple') t.rr.matches = [];
   (t.rounds || []).forEach(function (r) { r.scores = {}; r.h = {}; });
   t.ko = null;
@@ -1746,13 +1797,16 @@ document.addEventListener('click', function (e) {
   if (a === 'mode') { T.mode = v; tsave(); if (v === 'tour') tourRender(); else render(); return; }
   if (a === 'dkind') T.draft.kind = v;
   else if (a === 'dltype') T.draft.ltype = v;
+  else if (a === 'decl') T.draft.ecl = v === 'on';
+  else if (a === 'dhb') T.draft.hambro = v === 'on';
   else if (a === 'create') {
     var nm = (document.getElementById('tn-name') || {}).value || T.draft.name || ''; nm = nm.trim(); T.draft.name = '';
     var d = T.draft, nt;
     if (d.kind === 'cup') nt = { id: uid(), name: nm || 'Cup', kind: 'cup', players: [], tab: 'teams', cup: { teams: [{ name: 'Team 1' }, { name: 'Team 2' }], sessions: [] } };
     else if (d.kind === 'ko') nt = { id: uid(), name: nm || 'Knockout', kind: 'ko', players: [], tab: 'players', rr: { matches: [] }, rounds: [], ko: null };
     else nt = { id: uid(), name: nm || 'League', kind: 'league', ltype: d.ltype, players: [], tab: 'players', rr: { matches: [] }, rounds: [], best: 0, higher: true, pts: '10, 8, 6, 5, 4, 3, 2, 1', ko: null };
-    if (nt.ltype === 'ecl') nt.ecl = eclSnap(course());
+    if (nt.ltype === 'ecl' || (d.ecl && nt.kind !== 'cup')) nt.ecl = eclSnap(course());
+    if (d.hambro && hbOK(nt)) nt.hambro = true;
     T.list.unshift(nt); T.cur = nt.id;
   }
   else if (a === 'open') T.cur = i;
@@ -1769,10 +1823,12 @@ document.addEventListener('click', function (e) {
     if (box) parseRoster(box.value).forEach(function (r) { addPlayer(t, r.name, r.hcp, k); });
   }
   else if (t && a === 'gen') rrGenerate(t);
-  else if (t && a === 'slres') { var sl = t.sl || {}; if (sl.a && sl.b && sl.a !== sl.b && tpl(t, sl.a) && tpl(t, sl.b)) { t.rr.matches.push({ id: uid(), a: sl.a, b: sl.b, res: { w: v, txt: '' } }); t.sl = { a: '', b: '' }; } }
+  else if (t && a === 'slres') { var sl = t.sl || {}; if (sl.a && sl.b && sl.a !== sl.b && tpl(t, sl.a) && tpl(t, sl.b)) { var nm2 = { id: uid(), a: sl.a, b: sl.b, res: { w: v, txt: '' } }; if (t.hambro && sl.hb && (sl.hb.a !== null || sl.hb.b !== null)) nm2.hb = { a: sl.hb.a, b: sl.hb.b }; t.rr.matches.push(nm2); t.sl = { a: '', b: '' }; } }
   else if (t && a === 'slx') t.rr.matches = t.rr.matches.filter(function (m) { return m.id !== i; });
   else if (t && a === 'addr') { t.rounds.push({ name: 'Round ' + (t.rounds.length + 1), scores: {}, h: {} }); ensureIds(t); }
   else if (t && a === 'emode') t.ecl.mode = v;
+  else if (t && a === 'thb') t.hambro = v === 'on';
+  else if (t && a === 'teclo') { if (v === 'on') { if (!t.ecl) t.ecl = eclSnap(course()); } else if (t.ltype !== 'ecl') { t.ecl = null; if (t.tab === 'ecl') t.tab = 'players'; } }
   else if (t && a === 'esel') { t.es = t.es || {}; t.es[i] = v; }
   else if (t && a === 'eimp') eclImport(t, i);
   else if (t && a === 'delr') { t.rounds.splice(+i, 1); }
@@ -1821,6 +1877,8 @@ document.addEventListener('change', function (e) {
     if (ec) { var snap = eclSnap(ec), had = t.rounds.some(function (r) { return r.h && Object.keys(r.h).length; }); if (had && snap.holes.length !== t.ecl.holes.length) tNote = 'This course has a different number of holes, so it cannot replace the course while rounds have scores. Delete the rounds first.'; else { snap.mode = t.ecl.mode; t.ecl = snap; } }
   }
   else if (f === 'ecard') t.ec = el.value;
+  else if (f === 'hb') hbSet(t, el.dataset.s, el.dataset.i, el.dataset.side, el.value);
+  else if (f === 'slh') { t.sl = t.sl || { a: '', b: '' }; t.sl.hb = t.sl.hb || { a: null, b: null }; var slh = parseInt(el.value, 10); t.sl.hb[el.dataset.side] = (slh >= 0 && slh <= 36) ? slh : null; }
   else if (f === 'eh') {
     var er = t.rounds[+el.dataset.r];
     if (er) {
@@ -1860,6 +1918,12 @@ function ensureIds(t) {
   (t.rounds || []).forEach(function (r) { if (!r.id) r.id = 'r' + wRnd(); });
   if (t.cup) t.cup.sessions.forEach(function (s) { s.matches.forEach(function (m) { if (!m.id) m.id = 'm' + wRnd(); }); });
 }
+function wRoundsEcl(t, w) {
+  w.rounds = {}; t.rounds.forEach(function (r, i) { var e = { n: r.name, o: i, s: {} }; Object.keys(r.scores || {}).forEach(function (k) { e.s[k] = r.scores[k]; }); if (t.ecl) { e.g = {}; Object.keys(r.h || {}).forEach(function (pid) { var gp = {}; (r.h[pid] || []).forEach(function (v, hi) { if (typeof v === 'number' && v > 0) gp[hi] = v; }); if (Object.keys(gp).length) e.g[pid] = gp; }); } w.rounds[r.id] = e; });
+  if (t.ecl) { w.ecl = { cid: t.ecl.cid || '', name: t.ecl.name, mode: t.ecl.mode, holes: {} }; t.ecl.holes.forEach(function (h, i) { w.ecl.holes[i] = { p: h.par, s: h.si || 0 }; }); }
+}
+function wHbOut(hb, e) { if (!hb) return; if (typeof hb.a === 'number') e.ha = hb.a; if (typeof hb.b === 'number') e.hb = hb.b; }
+function wHbIn(e) { var a = +e.ha, b = +e.hb, r = { a: (e.ha != null && a >= 0 && a <= 36) ? Math.floor(a) : null, b: (e.hb != null && b >= 0 && b <= 36) ? Math.floor(b) : null }; return r.a === null && r.b === null ? null : r; }
 function toWire(t) {
   ensureIds(t);
   var w = { v: 1, name: t.name, kind: t.kind, players: {} };
@@ -1868,19 +1932,20 @@ function toWire(t) {
     w.teams = [t.cup.teams[0].name, t.cup.teams[1].name]; w.sessions = {};
     t.cup.sessions.forEach(function (s, i) {
       var e = { n: s.name, ty: s.type, o: i, m: {} };
-      s.matches.forEach(function (m, j) { var x = { a: m.a.slice(), b: m.b.slice(), o: j }; if (m.res) { x.w = m.res.w; if (m.res.txt) x.x = m.res.txt; } e.m[m.id] = x; });
+      s.matches.forEach(function (m, j) { var x = { a: m.a.slice(), b: m.b.slice(), o: j }; if (m.res) { x.w = m.res.w; if (m.res.txt) x.x = m.res.txt; } wHbOut(m.hb, x); e.m[m.id] = x; });
       w.sessions[s.id] = e;
     });
   } else if (t.kind === 'league') {
     w.ltype = t.ltype; w.best = t.best || 0; w.higher = t.higher !== false; w.pts = t.pts || '';
-    w.rr = {}; t.rr.matches.forEach(function (m, i) { var e = { a: m.a, b: m.b, o: i }; if (m.r) e.r = m.r; if (m.res) { e.w = m.res.w; if (m.res.txt) e.x = m.res.txt; } w.rr[encK(m.id)] = e; });
-    w.rounds = {}; t.rounds.forEach(function (r, i) { var e = { n: r.name, o: i, s: {} }; Object.keys(r.scores || {}).forEach(function (k) { e.s[k] = r.scores[k]; }); if (t.ltype === 'ecl') { e.g = {}; Object.keys(r.h || {}).forEach(function (pid) { var gp = {}; (r.h[pid] || []).forEach(function (v, hi) { if (typeof v === 'number' && v > 0) gp[hi] = v; }); if (Object.keys(gp).length) e.g[pid] = gp; }); } w.rounds[r.id] = e; });
-    if (t.ltype === 'ecl' && t.ecl) { w.ecl = { cid: t.ecl.cid || '', name: t.ecl.name, mode: t.ecl.mode, holes: {} }; t.ecl.holes.forEach(function (h, i) { w.ecl.holes[i] = { p: h.par, s: h.si || 0 }; }); }
-  }
+    w.rr = {}; t.rr.matches.forEach(function (m, i) { var e = { a: m.a, b: m.b, o: i }; if (m.r) e.r = m.r; if (m.res) { e.w = m.res.w; if (m.res.txt) e.x = m.res.txt; } wHbOut(m.hb, e); w.rr[encK(m.id)] = e; });
+    wRoundsEcl(t, w);
+  } else if (t.kind === 'ko' && t.ecl) wRoundsEcl(t, w);
   if (t.kind !== 'cup' && t.ko) {
     w.ko = { seeds: t.ko.seeds.slice(), res: {} };
     Object.keys(t.ko.res).forEach(function (k) { var r = t.ko.res[k], e = { w: r.w }; if (r.txt) e.x = r.txt; w.ko.res[k] = e; });
+    if (t.ko.hb) { var hbo = {}; Object.keys(t.ko.hb).forEach(function (k) { var e = {}; wHbOut(t.ko.hb[k], e); if (e.ha !== undefined || e.hb !== undefined) hbo[k] = e; }); if (Object.keys(hbo).length) w.ko.hb = hbo; }
   }
+  if (t.hambro) w.hm = 1;
   return w;
 }
 function wArr(x) {
@@ -1894,22 +1959,41 @@ function wOrdered(map) {
     .sort(function (a, b) { return ((+a.v.o || 0) - (+b.v.o || 0)) || (a.k < b.k ? -1 : 1); });
 }
 function wRes(e) { return (e.w === 'a' || e.w === 'b' || e.w === 'h') ? { w: e.w, txt: e.x ? String(e.x).slice(0, 40) : '' } : null; }
+function wReadEcl(w) {
+  var eh = wOrdered(w.ecl && w.ecl.holes).slice(0, 36).map(function (x) { var p = Math.floor(+x.v.p), si = Math.floor(+x.v.s) || 0; return { par: p >= 3 && p <= 6 ? p : 4, si: si >= 0 && si <= 36 ? si : 0 }; });
+  if (eh.length !== 9 && eh.length !== 18) eh = [];
+  if (!eh.length) { for (var q = 0; q < 18; q++) eh.push({ par: 4, si: q + 1 }); }
+  return { cid: String(w.ecl && w.ecl.cid || '').slice(0, 60), name: String(w.ecl && w.ecl.name || 'Course').slice(0, 60), mode: ['gross', 'net', 'stab'].indexOf(w.ecl && w.ecl.mode) >= 0 ? w.ecl.mode : 'gross', holes: eh };
+}
+function wReadRounds(w, t) {
+  wOrdered(w.rounds).slice(0, 60).forEach(function (e) {
+    var sc = {}; if (wIsObj(e.v.s)) Object.keys(e.v.s).forEach(function (k) { var n = e.v.s[k]; if (typeof n === 'number' && isFinite(n)) sc[k] = n; });
+    var hs = {};
+    if (wIsObj(e.v.g)) Object.keys(e.v.g).forEach(function (pid) {
+      var g = e.v.g[pid], arr = []; if (!(wIsObj(g) || Array.isArray(g))) return;
+      Object.keys(g).forEach(function (k) { var hi = +k, v = g[k]; if (hi >= 0 && hi < 36 && typeof v === 'number' && v >= 1 && v <= 20) { while (arr.length <= hi) arr.push(null); arr[hi] = Math.floor(v); } });
+      if (arr.length) hs[pid] = arr;
+    });
+    t.rounds.push({ id: e.k, name: String(e.v.n || 'Round').slice(0, 30), scores: sc, h: hs });
+  });
+}
 function fromWire(w, base) {
   if (!wIsObj(w) || ['league', 'ko', 'cup'].indexOf(w.kind) < 0) return null;
-  var kind = w.kind, t = { id: base.id, code: base.code, host: base.host, tab: base.tab, es: base.es, ec: base.ec, name: String(w.name || 'Tournament').slice(0, 60), kind: kind, players: [] };
+  var kind = w.kind, hmOn = w.hm === 1 || w.hm === true, t = { id: base.id, code: base.code, host: base.host, tab: base.tab, es: base.es, ec: base.ec, name: String(w.name || 'Tournament').slice(0, 60), kind: kind, players: [] };
   wOrdered(w.players).slice(0, 64).forEach(function (e) {
     var h = parseInt(e.v.h, 10); if (isNaN(h)) h = 0;
     var p = { id: e.k, name: String(e.v.n == null ? 'Player' : e.v.n).slice(0, 30), hcp: Math.max(-10, Math.min(54, h)) };
     if (kind === 'cup') p.team = +e.v.tm === 1 ? 1 : 0;
     t.players.push(p);
   });
+  if (hmOn) t.hambro = true;
   if (kind === 'cup') {
     var tn = wArr(w.teams); t.cup = { teams: [{ name: String(tn[0] || 'Team 1').slice(0, 30) }, { name: String(tn[1] || 'Team 2').slice(0, 30) }], sessions: [] };
     wOrdered(w.sessions).slice(0, 20).forEach(function (s) {
       var ty = ['fourball', 'foursomes', 'singles'].indexOf(s.v.ty) >= 0 ? s.v.ty : 'singles', k = ty === 'singles' ? 1 : 2, ms = [];
       wOrdered(s.v.m).slice(0, 40).forEach(function (m) {
         function side(x) { var a = wArr(x).slice(0, k).map(function (z) { return z == null ? '' : String(z); }); while (a.length < k) a.push(''); return a; }
-        ms.push({ id: m.k, a: side(m.v.a), b: side(m.v.b), res: wRes(m.v) });
+        var cm = { id: m.k, a: side(m.v.a), b: side(m.v.b), res: wRes(m.v) }, chb = wHbIn(m.v); if (chb) cm.hb = chb; ms.push(cm);
       });
       t.cup.sessions.push({ id: s.k, type: ty, name: String(s.v.n || 'Session').slice(0, 40), matches: ms });
     });
@@ -1917,32 +2001,20 @@ function fromWire(w, base) {
     t.rr = { matches: [] }; t.rounds = []; t.best = 0; t.higher = true; t.pts = '';
     if (kind === 'league') {
       t.ltype = ['simple', 'rr', 'stab', 'oom', 'ecl'].indexOf(w.ltype) >= 0 ? w.ltype : 'rr';
-      if (t.ltype === 'ecl') {
-        var eh = wOrdered(w.ecl && w.ecl.holes).slice(0, 36).map(function (x) { var p = Math.floor(+x.v.p), si = Math.floor(+x.v.s) || 0; return { par: p >= 3 && p <= 6 ? p : 4, si: si >= 0 && si <= 36 ? si : 0 }; });
-        if (eh.length !== 9 && eh.length !== 18) eh = []; 
-        if (!eh.length) { for (var q = 0; q < 18; q++) eh.push({ par: 4, si: q + 1 }); }
-        t.ecl = { cid: String(w.ecl && w.ecl.cid || '').slice(0, 60), name: String(w.ecl && w.ecl.name || 'Course').slice(0, 60), mode: ['gross', 'net', 'stab'].indexOf(w.ecl && w.ecl.mode) >= 0 ? w.ecl.mode : 'gross', holes: eh };
-      }
+      if (t.ltype === 'ecl' || wIsObj(w.ecl)) t.ecl = wReadEcl(w);
       t.best = Math.max(0, Math.min(20, parseInt(w.best, 10) || 0)); t.higher = w.higher !== false; t.pts = String(w.pts || '').slice(0, 80);
       wOrdered(w.rr).slice(0, 600).forEach(function (e) {
         if (typeof e.v.a !== 'string' || typeof e.v.b !== 'string') return;
-        var m = { id: decK(e.k), a: e.v.a, b: e.v.b, res: wRes(e.v) }; if (e.v.r) m.r = +e.v.r || 0; t.rr.matches.push(m);
+        var m = { id: decK(e.k), a: e.v.a, b: e.v.b, res: wRes(e.v) }; if (e.v.r) m.r = +e.v.r || 0; var mhb = wHbIn(e.v); if (mhb) m.hb = mhb; t.rr.matches.push(m);
       });
-      wOrdered(w.rounds).slice(0, 60).forEach(function (e) {
-        var sc = {}; if (wIsObj(e.v.s)) Object.keys(e.v.s).forEach(function (k) { var n = e.v.s[k]; if (typeof n === 'number' && isFinite(n)) sc[k] = n; });
-        var hs = {};
-        if (wIsObj(e.v.g)) Object.keys(e.v.g).forEach(function (pid) {
-          var g = e.v.g[pid], arr = []; if (!(wIsObj(g) || Array.isArray(g))) return;
-          Object.keys(g).forEach(function (k) { var hi = +k, v = g[k]; if (hi >= 0 && hi < 36 && typeof v === 'number' && v >= 1 && v <= 20) { while (arr.length <= hi) arr.push(null); arr[hi] = Math.floor(v); } });
-          if (arr.length) hs[pid] = arr;
-        });
-        t.rounds.push({ id: e.k, name: String(e.v.n || 'Round').slice(0, 30), scores: sc, h: hs });
-      });
+      wReadRounds(w, t);
     }
+    if (kind === 'ko' && wIsObj(w.ecl)) { t.ecl = wReadEcl(w); wReadRounds(w, t); }
     var seeds = wIsObj(w.ko) || Array.isArray(w.ko) ? wArr(w.ko && w.ko.seeds).filter(function (x) { return typeof x === 'string'; }) : [];
     if (seeds.length >= 2) {
       var res = {}; if (w.ko && wIsObj(w.ko.res)) Object.keys(w.ko.res).forEach(function (k) { var r = w.ko.res[k]; if (wIsObj(r) && typeof r.w === 'string' && /^\d+-\d+$/.test(k)) res[k] = { w: r.w, txt: r.x ? String(r.x).slice(0, 40) : '' }; });
       t.ko = { seeds: seeds, res: res };
+      if (w.ko && wIsObj(w.ko.hb)) Object.keys(w.ko.hb).forEach(function (k) { if (/^\d+-\d+$/.test(k) && wIsObj(w.ko.hb[k])) { var kh = wHbIn(w.ko.hb[k]); if (kh) { t.ko.hb = t.ko.hb || {}; t.ko.hb[k] = kh; } } });
     } else t.ko = null;
   }
   return t;
@@ -2268,8 +2340,10 @@ var HELP = [
     h: '<ul><li><b>Saving a round:</b> open the <b>Result</b> tab and press <b>Save round to history</b>. Pressing it again later updates the same round. If you press <b>Clear scores</b> after scoring at least nine holes and have not saved, the round is saved for you.</li><li><b>History</b> (button at the top) shows your averages for 18-hole rounds, your best round and your last ten rounds against par, then every saved round. Tap a round to see its full scorecard or delete it. If several players are saved, pick whose scoring to show.</li><li><b>Saved players:</b> when you start or save a round, the names you used are remembered with their handicap or index. On Setup, tap a name under <b>Add a saved player</b> to add them. You can remove people in Settings.</li><li>Names like \u201CPlayer 2\u201D are not remembered, so give people their real names. History and saved players are kept on this phone and included in <b>Backup &amp; restore</b>.</li></ul>' },
   { id: 'backup', t: 'Backing up and moving to a new phone', k: 'backup restore export import save file copy new phone lost transfer data',
     h: '<ul><li>Everything (your courses, the current round and your tournaments) is stored only on the phone you use. Clearing the browser data or losing the phone would lose it.</li><li>Press the <b>\u2699 Settings</b> button at the top, then find <b>Backup &amp; restore</b>. <b>Save backup file</b> makes a small file you can keep in Files, Drive or email. <b>Copy backup text</b> copies the same thing as text.</li><li>To restore, even on a new phone, choose the file or paste the text, then confirm. This <b>replaces</b> what is on that phone.</li><li>Live shared rounds are not restored: join them again with their code. Your lookup key and device settings for courses are not included.</li></ul>' },
+  { id: 'hambro', t: 'Hambro rules (hole difference in matchplay)', k: 'hambro hole difference goal difference matchplay play all 18 holes closeout tie break',
+    h: '<ul><li><b>What it is:</b> the match is won or lost as normal (for example <b>3 &amp; 2</b>), but everyone plays and scores all the holes. The holes each side won over the whole round are counted as a <b>hole difference</b>, like a goal difference.</li><li><b>Single round:</b> on Setup choose <b>Matchplay</b> (or Match / Combined matchplay for pairs), then <b>Hambro rules</b>. The Hole and Result tabs keep counting after the match is decided, and show holes won, lost and halved. It is shared live and included in the shared text.</li><li><b>Tournaments:</b> when you create a Simple league, Round-robin, Knockout or Ryder Cup style event, choose <b>Hambro rules</b> (or switch it on in the Players tab under Tournament). Each match then has boxes for the holes each side won over the whole round.</li><li>In a league table the <b>HD</b> column totals the hole difference, and it splits ties on points before wins. In a Ryder Cup style event the scoreboard shows the team hole difference and each player\u2019s HD. Knockout matches show it on the match card.</li></ul>' },
   { id: 'eclectic', t: 'Eclectic tournament (best hole from every round)', k: 'eclectic best ball hole every round tournament gross net stableford hole by hole',
-    h: '<ul><li>In Tournaments choose <b>League</b>, then <b>Eclectic</b>. Add the players, open the League tab and pick the course (from your recent courses).</li><li>Press <b>Add a round</b>, choose a player and type their score on each hole. Or play the round in the Single round screen with the same player names, then press <b>Fill from the round just played</b> inside the round.</li><li>The table takes each player\u2019s <b>best score on every hole</b> from all their rounds and adds them up. <b>Gross</b> uses strokes, <b>Net</b> subtracts handicap strokes (by stroke index), <b>Stableford</b> takes the most points on each hole.</li><li>Players need all holes scored to be ranked in full. <b>Eclectic card</b> shows a player\u2019s best card and which round each hole came from.</li><li>It is shared live like any tournament, and the top players can go into a knockout.</li></ul>' },
+    h: '<ul><li>In Tournaments choose <b>League</b>, then <b>Eclectic</b>. Add the players, open the League tab and pick the course (from your recent courses).</li><li>Press <b>Add a round</b>, choose a player and type their score on each hole. Or play the round in the Single round screen with the same player names, then press <b>Fill from the round just played</b> inside the round.</li><li>The table takes each player\u2019s <b>best score on every hole</b> from all their rounds and adds them up. <b>Gross</b> uses strokes, <b>Net</b> subtracts handicap strokes (by stroke index), <b>Stableford</b> takes the most points on each hole.</li><li>Players need all holes scored to be ranked in full. <b>Eclectic card</b> shows a player\u2019s best card and which round each hole came from.</li><li>It is shared live like any tournament, and the top players can go into a knockout.</li><li><b>Alongside another tournament:</b> when you create a League (not Ryder Cup style) or Knockout, choose <b>Also run an eclectic</b>. Or open the Players tab of an existing one and switch it on under Tournament. An <b>Eclectic</b> tab appears with the same rounds and hole-by-hole entry, and the main table is not affected.</li></ul>' },
   { id: 'hcp', t: 'Handicaps and how strokes are given', k: 'handicap index slope rating course handicap strokes playing handicap net lowest allowance',
     h: '<ul><li><b>Handicap Index:</b> type a player\u2019s index (use + for a plus handicap, e.g. +1.2) and the app works out their handicap for the chosen course using its course rating and slope: index \u00d7 slope \u00f7 113 + (rating \u2212 par), rounded. It updates by itself if you change course or tees. Where a course has separate men\u2019s and women\u2019s ratings, choose the Tee rating for each player. Nine-hole courses use half the index.</li><li><b>Allowance:</b> choose 100%, 95%, 90%, 85% or 80% and every calculated handicap is reduced to match. Typing a Handicap number yourself switches the automatic calculation off for that player.</li><li><b>Your own course:</b> add the course rating and slope under Handicap rating when you edit or add a course. Without them the index is used as it is.</li><li>Enter each player’s <b>playing handicap</b> for this course: the number of strokes they receive over a full round. If your competition uses an allowance (for example 90%), enter the reduced figure.</li><li>Strokes are given on the holes with the lowest stroke index first. A handicap above 18 gives a second stroke on the hardest holes.</li><li><b>Matchplay, four-ball and net skins</b> give strokes <b>off the lowest handicap</b> in the match. Strokeplay and stableford use each player’s full handicap.</li></ul>' },
   { id: 'formats', t: 'Scoring formats explained', k: 'strokeplay stableford matchplay skins pairs better ball combined four-ball foursomes format carry gross net',
@@ -2295,7 +2369,7 @@ var HELP = [
   { id: 'data', t: 'Your data', k: 'data privacy storage saved device codes',
     h: '<p>Rounds, courses and tournaments are stored in your phone’s browser storage, not on a server. When you share something live, a copy of that round or tournament is stored in the sharing database under its code until the host ends it. The app does not collect accounts, location or anything else.</p>' }
 ];
-var APP_VERSION = 40, UPD = { msg: '' };
+var APP_VERSION = 42, UPD = { msg: '' };
 /* ---------- round history and saved players ---------- */
 var HKEY = 'round-scorer-history', PKEY = 'round-scorer-people';
 var HX = { askDel: '', who: '', msg: '' }, histOpen = false;
@@ -2322,8 +2396,8 @@ function hxHeadline() {
     if (f === 'nassau') { var nd = nassauData(); return nd ? nd.segs.map(function (g) { return g.label + ': ' + g.text; }).join('; ') : ''; }
     if (f === 'parbogey') { var nn = course().holes.length; return state.players.map(function (p) { return p.name + ' ' + pbStr(pbTotal(p, 0, nn).pts); }).join(', ') + ' (v ' + optOf() + ')'; }
     if (isBall()) { var nb = course().holes.length; return ballRows().map(function (t) { var q = stats(t, 0, nb); return t.name + ' ' + (isStable() ? q.pts + ' pts' : 'net ' + q.net); }).join(' v '); }
-    if (f === 'match') { var md = matchData(); return md ? matchText(md.m, md.A.name, md.B.name) : ''; }
-    if (f === 'bbmatch' || f === 'combmatch') { var pm = pairMatch(); return pm ? matchText(pm.m, pm.A.label, pm.B.label) : ''; }
+    if (f === 'match') { var md = matchData(); return md ? matchText(md.m, md.A.name, md.B.name) + (state.hambro && md.m.thru ? '; ' + hamShort(md.m, md.A.name, md.B.name) : '') : ''; }
+    if (f === 'bbmatch' || f === 'combmatch') { var pm = pairMatch(); return pm ? matchText(pm.m, pm.A.label, pm.B.label) + (state.hambro && pm.m.thru ? '; ' + hamShort(pm.m, pm.A.label, pm.B.label) : '') : ''; }
     if (f === 'bbstable' || f === 'combined') return teamScores().map(function (t) { return t.label + ' ' + t.pts + ' pts'; }).join(' v ');
     if (f === 'skins') { var sk = skinsData(); return state.players.map(function (p, i) { return p.name + ' ' + (sk.wins[i] || 0); }).join(', ') + ' (skins)'; }
   } catch (e) {}
@@ -2594,7 +2668,7 @@ var DB = null, USERC = null, capsReady = false, canWrite = null, myId = null;
 var live = null, liveStatus = '', shownStatus = '', writeDenied = false, endAsk = false;
 var pending = {}, flushing = false, flushTimer = null, deferred = null, loadTimer = null, retries = 0;
 var flash = '';
-var SETUP_ACTS = { skopt: 1, opt: 1, fmt: 1, mode: 1, addp: 1, delp: 1, pick: 1, delcourse: 1 };
+var SETUP_ACTS = { skopt: 1, opt: 1, hambro: 1, fmt: 1, mode: 1, addp: 1, delp: 1, pick: 1, delcourse: 1 };
 var NAVACT = { inst: 1, hsave: 1, theme: 1, applyupdate: 1, chkupd: 1, tab: 1, goto: 1, prev: 1, next: 1, region: 1, leavelive: 1, copycode: 1 };
 
 function isObj(x) { return !!x && typeof x === 'object' && !Array.isArray(x); }
@@ -2646,7 +2720,7 @@ function resolveMatch(ids, a, b) {
 function normFromState() {
   ensureMatch();
   return {
-    courseId: state.courseId, course: embedCourse(), format: state.format, opt: optOf(), pairs: !!state.pairs, skinsNet: state.skinsNet !== false, skinsCarry: state.skinsCarry !== false, matchA: state.matchA, matchB: state.matchB,
+    courseId: state.courseId, course: embedCourse(), format: state.format, opt: optOf(), hambro: !!state.hambro, pairs: !!state.pairs, skinsNet: state.skinsNet !== false, skinsCarry: state.skinsCarry !== false, matchA: state.matchA, matchB: state.matchB,
     players: state.players.map(function (p, i) { return { id: p.id, name: String(p.name).slice(0, 30), hcp: p.hcp, team: teamOf(p, i) }; }),
     scores: state.players.map(function (p) { var out = []; for (var i = 0; i < 18; i++) { var v = getScore(p.id, i); out.push(v == null ? null : v); } return out; })
   };
@@ -2665,7 +2739,7 @@ function normFromDoc(d) {
   var ids = pls.map(function (p) { return p.id; }), mm = resolveMatch(ids, d.matchA, d.matchB), sc = isObj(d.scores) ? d.scores : {};
   return {
     courseId: typeof d.courseId === 'string' ? d.courseId : state.courseId, course: validCourse(d.course),
-    format: FM.indexOf(d.format) >= 0 ? d.format : 'stableford', opt: ['stroke', 'stable', 'par', 'bogey'].indexOf(d.opt) >= 0 ? d.opt : '', pairs: !!d.pairs, skinsNet: d.skinsNet !== false, skinsCarry: d.skinsCarry !== false, matchA: mm[0], matchB: mm[1], players: pls,
+    format: FM.indexOf(d.format) >= 0 ? d.format : 'stableford', opt: ['stroke', 'stable', 'par', 'bogey'].indexOf(d.opt) >= 0 ? d.opt : '', hambro: !!d.hambro, pairs: !!d.pairs, skinsNet: d.skinsNet !== false, skinsCarry: d.skinsCarry !== false, matchA: mm[0], matchB: mm[1], players: pls,
     scores: pls.map(function (p) {
       var row = (isObj(sc[p.id]) || Array.isArray(sc[p.id])) ? sc[p.id] : {}, out = [];
       for (var i = 0; i < 18; i++) { var v = row[i]; out.push(v === 'X' ? 'X' : (typeof v === 'number' && v >= 1 && v <= 20 && v === Math.floor(v)) ? v : null); }
@@ -2679,7 +2753,7 @@ function applyNorm(nd) {
     remote.forEach(function (r, k) { if (r.id === rc.id) ix = k; });
     if (ix >= 0) remote[ix] = rc; else remote.push(rc);
   }
-  state.courseId = nd.courseId; state.format = nd.format; state.opt = nd.opt || ''; state.pairs = nd.pairs; state.skinsNet = nd.skinsNet; state.skinsCarry = nd.skinsCarry; state.matchA = nd.matchA; state.matchB = nd.matchB;
+  state.courseId = nd.courseId; state.format = nd.format; state.opt = nd.opt || ''; state.hambro = !!nd.hambro; state.pairs = nd.pairs; state.skinsNet = nd.skinsNet; state.skinsCarry = nd.skinsCarry; state.matchA = nd.matchA; state.matchB = nd.matchB;
   var oldP = {}; state.players.forEach(function (q) { oldP[q.id] = q; });
   state.players = nd.players.map(function (p) { var o = oldP[p.id], r = { id: p.id, name: p.name, hcp: p.hcp, team: p.team }; if (o && o.idx != null && o.hcp === p.hcp) { r.idx = o.idx; r.rs = o.rs; } return r; });
   state.scores = {};
@@ -2688,14 +2762,14 @@ function applyNorm(nd) {
 function docFromState() {
   var ns = normFromState(), sc = {};
   state.players.forEach(function (p) { var row = {}; for (var i = 0; i < 18; i++) { var v = getScore(p.id, i); if (v != null) row[i] = v; } sc[p.id] = row; });
-  return { courseId: ns.courseId, course: ns.course, format: ns.format, opt: ns.opt, pairs: ns.pairs, skinsNet: ns.skinsNet, skinsCarry: ns.skinsCarry, matchA: ns.matchA, matchB: ns.matchB, players: ns.players, scores: sc };
+  return { courseId: ns.courseId, course: ns.course, format: ns.format, opt: ns.opt, hambro: ns.hambro, pairs: ns.pairs, skinsNet: ns.skinsNet, skinsCarry: ns.skinsCarry, matchA: ns.matchA, matchB: ns.matchB, players: ns.players, scores: sc };
 }
 
 /* writes: batched, one at a time, never from a snapshot callback */
 function liveSetup() {
   if (!live || isRO()) return;
   var d = docFromState();
-  liveWrite({ courseId: d.courseId, course: d.course, format: d.format, opt: d.opt, pairs: d.pairs, skinsNet: d.skinsNet, skinsCarry: d.skinsCarry, matchA: d.matchA, matchB: d.matchB, players: d.players });
+  liveWrite({ courseId: d.courseId, course: d.course, format: d.format, opt: d.opt, hambro: d.hambro, pairs: d.pairs, skinsNet: d.skinsNet, skinsCarry: d.skinsCarry, matchA: d.matchA, matchB: d.matchB, players: d.players });
 }
 function liveWrite(patch) {
   if (!live || isRO()) return;
