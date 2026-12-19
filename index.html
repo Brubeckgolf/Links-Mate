@@ -247,7 +247,7 @@ function matchStatus(holes, hA, hB, sA, sB) {
 function matchText(m, nameA, nameB) {
   if (m.thru === 0) return 'Not started';
   var leader = m.lead > 0 ? nameA : nameB, k = Math.abs(m.lead);
-  if (m.closed) { var rem = m.n - m.thru; return leader + ' wins ' + (rem > 0 ? k + ' & ' + rem : '1 up'); }
+  if (m.closed) { var rem = m.n - m.thru; return leader + ' wins ' + (rem > 0 ? k + ' & ' + rem : k + ' up'); }
   if (m.thru === m.n) return m.lead === 0 ? 'Match halved' : leader + ' wins ' + k + ' up';
   return m.lead === 0 ? 'All square after ' + m.thru : leader + ' ' + k + ' up after ' + m.thru;
 }
@@ -1005,6 +1005,7 @@ function render() {
   normaliseFormat();
   var c = course(); ensureMatch();
   var view = state.tab === 'hole' ? holeView() : state.tab === 'card' ? cardView() : state.tab === 'results' ? resultsView() + hsPanel() + hxSavePanel() : setupView();
+  if (state.tmatch) view = tmBanner() + view;
   var tabs = [['setup', 'Setup'], ['hole', 'Hole'], ['card', 'Card'], ['results', 'Result']];
   $app.innerHTML = '<div class="top"><h1>Links Mate</h1><span class="topbtns"><button class="btn small" data-ta="mode" data-v="tour">Tournaments</button><button class="btn small" data-ta="hist">History</button><button class="btn small icon" data-ta="help" data-v="round" aria-label="Help" title="Help">?</button><button class="btn small icon" data-ta="settings" aria-label="Settings" title="Settings">\u2699</button></span><small style="flex-basis:100%">' + esc(c.name) + ' · ' + fmtName() + '</small></div>' +
     '<div class="tabs" role="tablist">' + tabs.map(function (t) { return '<button role="tab" data-a="tab" data-v="' + t[0] + '" aria-selected="' + (state.tab === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</div>' + (ed ? '' : siWarn(c)) + liveBar() + view;
@@ -1085,6 +1086,9 @@ document.addEventListener('click', function (e) {
   else if (a === 'fmt') state.format = t.dataset.v;
   else if (a === 'opt') state.opt = t.dataset.v;
   else if (a === 'hambro') state.hambro = t.dataset.v === 'on';
+  else if (a === 'tmrec') { tmRecord(); if (T.mode === 'tour') return; }
+  else if (a === 'tmback') { var tb = state.tmatch; if (tb) { T.mode = 'tour'; T.cur = tb.tid; tsave(); tourRender(); try { window.scrollTo(0, 0); } catch (e5) {} return; } }
+  else if (a === 'tmdrop') { state.tmatch = null; notice = 'Match cancelled. The scores are still here if you want them.'; }
   else if (a === 'trk') state.track = t.dataset.v === 'on';
   else if (a === 'pt') { var cp = hsGet(p, state.hole).pt; hsSet(p, state.hole, 'pt', cp == null ? 2 : Math.max(0, Math.min(9, cp + (t.dataset.d === '1' ? 1 : -1)))); }
   else if (a === 'fw') { var cf = hsGet(p, state.hole).fw; hsSet(p, state.hole, 'fw', cf == null ? 1 : cf === 1 ? 0 : null); }
@@ -1560,9 +1564,64 @@ function rankTable(t, rows, kind) {
   }
   return '<div class="scroll"><table>' + head + body + '</table></div>';
 }
+/* Playing a fixture: opens the single-round scorer for the two players (matchplay, their handicaps, the tournament's course and Hambro setting),
+   then "Record result" writes the outcome back into the fixture. */
+function tmSides(t, scope, id) {
+  if (scope === 'rr') { var m = t.rr && t.rr.matches.filter(function (x) { return x.id === id; })[0]; return m && m.a && m.b ? { a: m.a, b: m.b } : null; }
+  if (scope === 'cup') { var q = id.split('|'), s = t.cup.sessions.filter(function (x) { return x.id === q[0]; })[0], cm = s && s.matches[+q[1]]; return s && s.type === 'singles' && cm && cm.a[0] && cm.b[0] ? { a: cm.a[0], b: cm.b[0] } : null; }
+  if (scope === 'ko') { if (!t.ko) return null; var br = buildBracket(t.ko.seeds, t.ko.res), mm = null; br.rounds.forEach(function (r) { r.forEach(function (x) { if (x.id === id) mm = x; }); }); return mm && mm.a && mm.b ? { a: mm.a, b: mm.b } : null; }
+  return null;
+}
+function tPlayBtn(t, scope, id) {
+  if (TL.ro && TL.tid === t.id) return '';
+  if (!tmSides(t, scope, id)) return '';
+  var key = t.id + '|' + scope + '|' + id, cur = state.tmatch && state.tmatch.key === key;
+  return '<div class="row"><button class="btn small' + (cur ? ' primary' : '') + '" data-ta="tplay" data-s="' + scope + '" data-i="' + esc(id) + '">' + (cur ? 'Resume this match' : 'Play this match') + '</button></div>';
+}
+function tPlay(t, scope, id) {
+  var sd = tmSides(t, scope, id); if (!sd) return;
+  var key = t.id + '|' + scope + '|' + id;
+  if (state.tmatch && state.tmatch.key === key) { T.mode = 'round'; state.tab = 'hole'; tsave(); render(); try { window.scrollTo(0, 0); } catch (e) {} return; }
+  if (live) { tNote = 'You are in a live single round. Leave it first (Single round, Setup), then start the match.'; tourRender(); return; }
+  if (state.tmatch) hxAuto(); else if (hxPlayed()) hxAuto();
+  clearScores();
+  var A = t.players.filter(function (x) { return x.id === sd.a; })[0], B = t.players.filter(function (x) { return x.id === sd.b; })[0]; if (!A || !B) return;
+  var ida = 'p' + Date.now() + 'a', idb = 'p' + Date.now() + 'b';
+  state.players = [{ id: ida, name: A.name, hcp: A.hcp }, { id: idb, name: B.name, hcp: B.hcp }];
+  if (t.hc && custom.concat(BUILTIN).some(function (c) { return c.id === t.hc.cid; })) state.courseId = t.hc.cid;
+  state.format = 'match'; state.pairs = false; state.opt = ''; state.hambro = !!t.hambro; state.matchA = ida; state.matchB = idb;
+  state.tmatch = { key: key, tid: t.id, scope: scope, id: id, a: sd.a, b: sd.b };
+  state.tab = 'hole'; state.hole = 0; WZ.on = false; T.mode = 'round'; tsave(); render(); try { window.scrollTo(0, 0); } catch (e2) {}
+}
+function tmBanner() {
+  var tm = state.tmatch; if (!tm) return '';
+  var t = T.list.filter(function (x) { return x.id === tm.tid; })[0], md = state.format === 'match' ? matchData() : null;
+  return '<section class="panel"><h2>Tournament match</h2>' + (notice ? msgBox(notice) : '') + '<p class="hint">' + (t ? esc(t.name) + ': ' : '') + (md ? '<b>' + esc(md.A.name + ' v ' + md.B.name) + '</b> \u00b7 ' + esc(matchText(md.m, md.A.name, md.B.name)) : 'Set the format to Matchplay with these two players to record the result.') + '</p>' +
+    '<div class="row"><button class="btn primary" data-a="tmrec">Record result in tournament</button><button class="btn" data-a="tmback">Back to tournament</button></div>' +
+    '<div class="row"><button class="btn small" data-a="tmdrop">Cancel this match</button></div></section>';
+}
+function tmRecord() {
+  var tm = state.tmatch; if (!tm) return;
+  var t = T.list.filter(function (x) { return x.id === tm.tid; })[0];
+  if (!t) { state.tmatch = null; notice = 'That tournament is no longer here, so the result was not recorded.'; return; }
+  var md = state.format === 'match' ? matchData() : null;
+  if (!md) { notice = 'Set the format to Matchplay with the two players to record the result.'; return; }
+  var m = md.m, w, txt = '';
+  if (m.closed) { w = m.lead > 0 ? 'a' : 'b'; var rem = m.n - m.thru; txt = rem > 0 ? Math.abs(m.lead) + ' & ' + rem : Math.abs(m.lead) + ' up'; }
+  else if (m.thru === m.n) w = 'h';
+  else { notice = 'The match is not finished yet. Play on, or type the result into the tournament by hand.'; return; }
+  if (w === 'h' && tm.scope === 'ko') { notice = 'A knockout match needs a winner. Settle it (extra holes), then tick the winner in the tournament.'; return; }
+  if (tm.scope === 'rr') { var rm = t.rr.matches.filter(function (x) { return x.id === tm.id; })[0]; if (rm) rm.res = { w: w, txt: txt }; }
+  else if (tm.scope === 'cup') { var q = tm.id.split('|'), cs = t.cup.sessions.filter(function (x) { return x.id === q[0]; })[0], cm = cs && cs.matches[+q[1]]; if (cm) cm.res = { w: w, txt: txt }; }
+  else if (tm.scope === 'ko') { t.ko.res[tm.id] = { w: w === 'a' ? tm.a : tm.b, txt: txt }; }
+  if (t.hambro) { var tl = hamTally(m), hh = hbHold(t, tm.scope, tm.id); if (tl.thru && hh) hh.o[hh.k] = { a: tl.w, b: tl.l }; }
+  var line = matchText(m, md.A.name, md.B.name);
+  hxAuto(); clearScores(); state.tmatch = null;
+  T.mode = 'tour'; T.cur = t.id; tNote = 'Result recorded: ' + line + '.' + (t.hambro && hamTally(m).thru ? ' (' + hamShort(m, md.A.name, md.B.name) + ')' : ''); tsave(); tlHook(); tourRender(); try { window.scrollTo(0, 0); } catch (e) {}
+}
 function matchCardRR(t, m) {
   var A = pn(t, m.a), B = pn(t, m.b);
-  return '<div class="tm"><div class="hint">' + esc(strokeHint(t, m.a, m.b)) + '</div>' + resControl('rr', m.id, m.res, A, B, true) + hbInputs(t, 'rr', m.id, A, B) +
+  return '<div class="tm"><div class="hint">' + esc(strokeHint(t, m.a, m.b)) + '</div>' + tPlayBtn(t, 'rr', m.id) + resControl('rr', m.id, m.res, A, B, true) + hbInputs(t, 'rr', m.id, A, B) +
     (m.res ? '<div class="rtext">' + esc(resText(m.res, A, B)) + (t.hambro && hbBoth(m.hb) ? ' · ' + esc(hbText(m.hb, A, B)) : '') + '</div>' : '') + '</div>';
 }
 
@@ -1669,7 +1728,7 @@ function koMatchCard(t, m, br) {
   if (m.bye) return '<div class="tm"><div class="rtext">' + esc(pn(t, m.w)) + ' has a bye</div></div>';
   if (!m.a || !m.b) return '<div class="tm"><div class="hint">' + esc(lab(m.a, m.sa)) + ' v ' + esc(lab(m.b, m.sb)) + '</div></div>';
   var A = pn(t, m.a), B = pn(t, m.b), res = m.w ? { w: m.w === m.a ? 'a' : 'b', txt: m.txt } : null;
-  return '<div class="tm"><div class="hint">' + esc(strokeHint(t, m.a, m.b)) + '</div>' + resControl('ko', m.id, res, lab(m.a, m.sa), lab(m.b, m.sb), false) + hbInputs(t, 'ko', m.id, A, B) +
+  return '<div class="tm"><div class="hint">' + esc(strokeHint(t, m.a, m.b)) + '</div>' + tPlayBtn(t, 'ko', m.id) + resControl('ko', m.id, res, lab(m.a, m.sa), lab(m.b, m.sb), false) + hbInputs(t, 'ko', m.id, A, B) +
     (res ? '<div class="rtext">' + esc(resText(res, A, B)) + (t.hambro && hbBoth(hbGet(t, 'ko', m.id)) ? ' · ' + esc(hbText(hbGet(t, 'ko', m.id), A, B)) : '') + '</div>' : '') + '</div>';
 }
 function tKO(t) {
@@ -1726,7 +1785,7 @@ function cupMatchCard(t, s, m, mi) {
   function names(arr) { return arr.map(function (id) { return pn(t, id); }).join(' & '); }
   var nA = names(m.a), nB = names(m.b);
   return '<div class="tm"><div class="hint">' + esc(A) + '</div>' + side('a', 0) + '<div class="hint">' + esc(B) + '</div>' + side('b', 1) +
-    resControl('cup', s.id + '|' + mi, m.res, A, B, true) + hbInputs(t, 'cup', s.id + '|' + mi, A, B) + (m.res ? '<div class="rtext">' + esc(m.res.w === 'h' ? 'Halved' : (m.res.w === 'a' ? A + ' (' + nA + ')' : B + ' (' + nB + ')') + ' won' + (m.res.txt ? ' ' + m.res.txt : '')) + (t.hambro && hbBoth(m.hb) ? ' · ' + esc(hbText(m.hb, A, B)) : '') + '</div>' : '') + '</div>';
+    tPlayBtn(t, 'cup', s.id + '|' + mi) + resControl('cup', s.id + '|' + mi, m.res, A, B, true) + hbInputs(t, 'cup', s.id + '|' + mi, A, B) + (m.res ? '<div class="rtext">' + esc(m.res.w === 'h' ? 'Halved' : (m.res.w === 'a' ? A + ' (' + nA + ')' : B + ' (' + nB + ')') + ' won' + (m.res.txt ? ' ' + m.res.txt : '')) + (t.hambro && hbBoth(m.hb) ? ' · ' + esc(hbText(m.hb, A, B)) : '') + '</div>' : '') + '</div>';
 }
 function tSessions(t) {
   var c = t.cup, out = '';
@@ -1864,6 +1923,7 @@ document.addEventListener('click', function (e) {
   else if (t && a === 'esel') { t.es = t.es || {}; t.es[i] = v; }
   else if (t && a === 'eimp') eclImport(t, i);
   else if (t && a === 'delr') { t.rounds.splice(+i, 1); }
+  else if (t && a === 'tplay') { tPlay(t, el.dataset.s, i); return; }
   else if (t && a === 'res') setRes(t, el.dataset.s, i, v);
   else if (t && a === 'higher') t.higher = v === 'hi';
   else if (t && a === 'kocreate') {
@@ -2399,7 +2459,7 @@ var HELP = [
   { id: 'live', t: 'Sharing a live round', k: 'live round share code join leaderboard everyone phone host end',
     h: '<ol><li>On the Setup tab, scroll to the <b>Live round</b> panel at the bottom and press <b>Start a live round</b>.</li><li>You get a 6-character <b>code</b>. Tell your playing partners.</li><li>They open the app, enter the code under <b>Join with a code</b> and press <b>Join</b>. Joining replaces whatever round is on their screen.</li><li>Everyone sees scores and the leaderboard update as they are entered, and anyone with the code can enter scores.</li></ol><p>The host can <b>End round</b> for everyone, choosing to keep the final scores on screen or to <b>clear</b> them (handy if you finish early and want a clean start). Anyone else can <b>Leave round</b> and keep a copy of the last scores. If you see “Offline?” or “Trouble saving”, your phone has lost signal: your last change stays on your screen and sends when you are back online.</p><p>Sharing inside the Claude app works automatically. In the installed app it needs a free Firebase database (see “Setting up the sharing server”).</p>' },
   { id: 'tour', t: 'Tournaments: the basics', k: 'tournament league knockout ryder cup create open delete players handicap',
-    h: '<ul><li>Press <b>Tournaments</b> at the top of the app. Press <b>Single round</b> to come back.</li><li>Choose a type: <b>League (+ knockout)</b>, <b>Knockout</b> or <b>Ryder Cup style</b>, give it a name and press <b>Create tournament</b>.</li><li>You can add players one at a time, or paste a list with <b>Add several at once</b>: one name per line, with the handicap after a comma (for example <i>Dave, 12</i>).</li><li>Results are recorded per match: tap the winner, or <b>Halved</b>, and optionally type the margin such as 3&amp;2.</li><li>Tournaments are saved on your phone. You can run several at once from the list under <b>Your tournaments</b>. Delete one from its Players (or Teams) tab.</li><li><b>Course handicaps:</b> in the Players tab under Tournament, set Handicaps to <b>From the course</b>, pick the course and allowance, then type each player\u2019s Handicap Index. Their playing handicap is worked out from the rating and slope, as in a single round.</li></ul>' },
+    h: '<ul><li>Press <b>Tournaments</b> at the top of the app. Press <b>Single round</b> to come back.</li><li>Choose a type: <b>League (+ knockout)</b>, <b>Knockout</b> or <b>Ryder Cup style</b>, give it a name and press <b>Create tournament</b>.</li><li>You can add players one at a time, or paste a list with <b>Add several at once</b>: one name per line, with the handicap after a comma (for example <i>Dave, 12</i>).</li><li>Results are recorded per match: tap the winner, or <b>Halved</b>, and optionally type the margin such as 3&amp;2.</li><li>Tournaments are saved on your phone. You can run several at once from the list under <b>Your tournaments</b>. Delete one from its Players (or Teams) tab.</li><li><b>Playing a fixture:</b> a Round-robin, Knockout or Ryder Cup singles match has a <b>Play this match</b> button. It opens the Single round scorer for those two players (matchplay, their handicaps, the tournament\u2019s course and Hambro setting). Score it hole by hole, then press <b>Record result in tournament</b> on any of the Hole, Card or Result tabs: the result (for example 3 &amp; 2) and any Hambro hole tallies go into the fixture. <b>Back to tournament</b> leaves the match so you can return with <b>Resume this match</b>.</li><li><b>Course handicaps:</b> in the Players tab under Tournament, set Handicaps to <b>From the course</b>, pick the course and allowance, then type each player\u2019s Handicap Index. Their playing handicap is worked out from the rating and slope, as in a single round.</li></ul>' },
   { id: 'league', t: 'League types', k: 'league simple round-robin stableford season order of merit points table fixtures best rounds',
     h: '<ul><li><b>Simple league:</b> add players, then record any match between two of them whenever it happens (pick both players, tap who won or Halved). Win 2 points, halved 1, loss 0. Delete a result from the list if you get one wrong.</li><li><b>Matchplay round-robin:</b> press <b>Generate fixtures</b> and every player meets every other player once, grouped into rounds. If you add or remove players, press <b>Update fixtures</b>; existing results are kept.</li><li><b>Stableford season:</b> add a round, then enter each player’s stableford points. Choose whether all rounds count or only each player’s best few (dropped rounds are struck through).</li><li><b>Order of merit:</b> each round, players are ranked and score points for their finishing place (edit the list, e.g. 10, 8, 6, 5, 4…). Ties share the points. Choose <b>Higher score wins</b> (stableford) or <b>Lower score wins</b> (strokeplay).</li></ul><p>Ties in the table are split by wins, then by the order players were added.</p>' },
   { id: 'ko', t: 'Knockouts and brackets', k: 'knockout bracket seed seeding bye top final semi quarter champion reset random draw handicap',
@@ -2417,7 +2477,7 @@ var HELP = [
   { id: 'data', t: 'Your data', k: 'data privacy storage saved device codes',
     h: '<p>Rounds, courses and tournaments are stored in your phone’s browser storage, not on a server. When you share something live, a copy of that round or tournament is stored in the sharing database under its code until the host ends it. The app does not collect accounts, location or anything else.</p>' }
 ];
-var APP_VERSION = 43, UPD = { msg: '' };
+var APP_VERSION = 44, UPD = { msg: '' };
 /* ---------- round history and saved players ---------- */
 var HKEY = 'round-scorer-history', PKEY = 'round-scorer-people';
 var HX = { askDel: '', who: '', msg: '' }, histOpen = false;
