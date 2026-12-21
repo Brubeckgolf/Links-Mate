@@ -1628,11 +1628,25 @@ function tmFixtures(t) {
     f.name = name; f.st = has ? 'in' : done ? 'played' : 'open'; return f;
   });
 }
+/* older generic rounds ("Round 3") whose scored players are exactly one fixture's two players */
+function tmLegacy(t) {
+  var fx = tmFixtures(t), out = [];
+  t.rounds.forEach(function (r) {
+    if (!/^Round \d+$/.test(r.name || '') || !r.h) return;
+    var ids = Object.keys(r.h); if (ids.length !== 2) return;
+    var f = fx.filter(function (x) { return (x.a === ids[0] && x.b === ids[1]) || (x.a === ids[1] && x.b === ids[0]); })[0];
+    if (!f || t.rounds.some(function (x) { return x.name === f.name; })) return;
+    if (out.some(function (o) { return o.f.name === f.name; })) return;
+    out.push({ r: r, f: f });
+  });
+  return out;
+}
 function tmFixHTML(t) {
   var fx = tmFixtures(t); if (!fx.length) return '';
   var label = { in: 'Scores in the eclectic', played: 'Played, no hole scores', open: 'Not played' }, n = fx.filter(function (f) { return f.st === 'in'; }).length;
   return '<section class="panel"><h2>Fixtures</h2><p class="hint">' + n + ' of ' + fx.length + ' fixtures have hole scores in the eclectic. Play a fixture with <b>Play this match</b> and its scores come here by themselves.</p>' +
-    fx.map(function (f) { return '<div class="row" style="justify-content:space-between"><span>' + esc(f.name) + '</span><span class="hint">' + (f.st === 'in' ? '\u2713 ' : '') + label[f.st] + '</span></div>'; }).join('') + '</section>';
+    fx.map(function (f) { return '<div class="row" style="justify-content:space-between"><span>' + esc(f.name) + '</span><span class="hint">' + (f.st === 'in' ? '\u2713 ' : '') + label[f.st] + '</span>' + (f.st === 'in' ? '' : '<button class="btn small" data-ta="efix" data-i="' + esc(f.scope + '|' + f.id) + '">Add scores</button>') + '</div>'; }).join('') +
+    (tmLegacy(t).length ? '<div class="note">' + tmLegacy(t).length + ' older round' + (tmLegacy(t).length === 1 ? '' : 's') + ' (Round 1, 2 and so on) match a fixture.<div class="row" style="margin-top:6px"><button class="btn small" data-ta="etidy">Name them by fixture</button></div></div>' : '') + '</section>';
 }
 function tmEclFeed(t, tm, md) {
   if (!sideEcl(t)) return '';
@@ -1698,7 +1712,7 @@ function tEcl(t, rows) {
       }).join('') + '<tr><td colspan="2"><b>Total</b></td><td><b>' + row.total + '</b></td><td class="l">' + row.done + '/' + n + ' holes</td></tr></table></div></section>';
   }
   if (sideEcl(t)) out += tmFixHTML(t);
-  out += '<section class="panel"><h2>Rounds</h2>' + (sideEcl(t) ? '<p class="hint">These are the same rounds as the rest of the tournament. Rounds added or deleted here appear there too. Hole scores only feed the eclectic; the main table keeps using the round scores you enter for it.</p>' : '') + '<p class="hint">Add a round, pick a player and type their score on each hole. Or play the round in the Single round screen and use <b>Fill from the round just played</b>: players are matched by name.</p>';
+  out += '<section class="panel"><h2>' + (sideEcl(t) && tmFixtures(t).length ? 'Hole scores' : 'Rounds') + '</h2>' + (sideEcl(t) ? '<p class="hint">These are the same rounds as the rest of the tournament. Rounds added or deleted here appear there too. Hole scores only feed the eclectic; the main table keeps using the round scores you enter for it.</p>' : '') + '<p class="hint">Add a round, pick a player and type their score on each hole. Or play the round in the Single round screen and use <b>Fill from the round just played</b>: players are matched by name.</p>';
   t.rounds.forEach(function (r, ri) {
     var pid = tpl(t, t.es && t.es[r.id]) ? t.es[r.id] : t.players[0].id, arr = (r.h && r.h[pid]) || [];
     out += '<div class="tm"><div class="row"><input type="text" class="grow" data-tf="rname" data-r="' + ri + '" value="' + esc(r.name || 'Round ' + (ri + 1)) + '" aria-label="Round name"><button class="btn small danger" data-ta="delr" data-i="' + ri + '">Delete</button></div>' +
@@ -1710,7 +1724,7 @@ function tEcl(t, rows) {
         return '<label class="ech"><span>' + (i + 1) + '<small> P' + h.par + '</small></span><input type="number" inputmode="numeric" min="1" max="20" data-tf="eh" data-r="' + ri + '" data-p="' + esc(pid) + '" data-i="' + i + '" value="' + (typeof v === 'number' && v > 0 ? v : '') + '" aria-label="' + esc(tpl(t, pid).name) + ' hole ' + (i + 1) + '"></label>';
       }).join('') + '</div><label class="f" style="margin-top:8px">Or paste or type all ' + n + ' scores for ' + esc((tpl(t, pid) || {}).name || '') + '<input type="text" inputmode="numeric" placeholder="e.g. 4 5 3 4 6 4 3 5 4 ..." data-tf="epaste" data-r="' + ri + '" data-p="' + esc(pid) + '"></label><button class="btn small" data-ta="eimp" data-i="' + esc(r.id) + '">Fill from the round just played</button></div>';
   });
-  return out + '<div class="row" style="margin-top:8px"><button class="btn" data-ta="addr">Add a round</button><button class="btn" data-ta="ehist">Add past rounds from my saved rounds</button></div><p class="hint">Past rounds saved in the app on this course are added for players with the same name. Otherwise add a round and paste each player\u2019s scores in one go.</p></section>';
+  return out + '<div class="row" style="margin-top:8px"><button class="btn" data-ta="addr">' + (sideEcl(t) && tmFixtures(t).length ? 'Add another card' : 'Add a round') + '</button><button class="btn" data-ta="ehist">Add past rounds from my saved rounds</button></div><p class="hint">Past rounds saved in the app on this course are added for players with the same name. Otherwise add a round and paste each player\u2019s scores in one go.</p></section>';
 }
 /* Past rounds: bring in saved history rounds (any round played in the app and saved) on the eclectic course for players with the same name. */
 function eclFromHist(t) {
@@ -1996,6 +2010,8 @@ document.addEventListener('click', function (e) {
   else if (t && a === 'esel') { t.es = t.es || {}; t.es[i] = v; }
   else if (t && a === 'eimp') eclImport(t, i);
   else if (t && a === 'ehist') eclFromHist(t);
+  else if (t && a === 'efix') { var fq = i.split('|'), ff = tmFixtures(t).filter(function (x) { return x.scope === fq[0] && x.id === fq.slice(1).join('|'); })[0]; if (ff) { var fr = tmRoundFor(t, ff.name); t.es = t.es || {}; t.es[fr.id] = ff.a; tNote = 'Added ' + ff.name + ' below. Type or paste each player\u2019s scores.'; } }
+  else if (t && a === 'etidy') { var lg = tmLegacy(t); lg.forEach(function (o) { o.r.name = o.f.name; }); tNote = lg.length ? 'Renamed ' + lg.length + ' round' + (lg.length === 1 ? '' : 's') + ' by fixture.' : 'Nothing to rename.'; }
   else if (t && a === 'delr') { t.rounds.splice(+i, 1); }
   else if (t && a === 'tplay') { tPlay(t, el.dataset.s, i); return; }
   else if (t && a === 'res') setRes(t, el.dataset.s, i, v);
@@ -2555,7 +2571,7 @@ var HELP = [
   { id: 'data', t: 'Your data', k: 'data privacy storage saved device codes',
     h: '<p>Rounds, courses and tournaments are stored in your phone’s browser storage, not on a server. When you share something live, a copy of that round or tournament is stored in the sharing database under its code until the host ends it. The app does not collect accounts, location or anything else.</p>' }
 ];
-var APP_VERSION = 49, UPD = { msg: '' };
+var APP_VERSION = 50, UPD = { msg: '' };
 /* ---------- round history and saved players ---------- */
 var HKEY = 'round-scorer-history', PKEY = 'round-scorer-people';
 var HX = { askDel: '', who: '', msg: '' }, histOpen = false;
