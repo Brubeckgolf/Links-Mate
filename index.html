@@ -1622,8 +1622,11 @@ function tmFixtures(t) {
   var out = [];
   if (t.rr && t.rr.matches) t.rr.matches.forEach(function (m) { if (m.a && m.b) out.push({ scope: 'rr', id: m.id, a: m.a, b: m.b }); });
   if (t.ko) { var br = buildBracket(t.ko.seeds, t.ko.res); br.rounds.forEach(function (r) { r.forEach(function (m) { if (m.a && m.b) out.push({ scope: 'ko', id: m.id, a: m.a, b: m.b }); }); }); }
+  var used = {};
   return out.map(function (f) {
-    var name = pn(t, f.a) + ' v ' + pn(t, f.b), rd = t.rounds.filter(function (x) { return x.name === name; })[0];
+    var name = pn(t, f.a) + ' v ' + pn(t, f.b) + (f.scope === 'ko' ? ' (knockout)' : ''), k = 1, base = name;
+    while (used[name]) { k++; name = base + ' (' + k + ')'; } used[name] = 1;
+    var rd = t.rounds.filter(function (x) { return x.name === name; })[0];
     var has = !!(rd && rd.h && (rd.h[f.a] || rd.h[f.b])), done = tmDone(t, f.scope, f.id);
     f.name = name; f.st = has ? 'in' : done ? 'played' : 'open'; return f;
   });
@@ -1653,7 +1656,7 @@ function tmEclFeed(t, tm, md) {
   var e = t.ecl, c = course(), n = e.holes.length;
   var same = c.holes.length === n && (c.id === e.cid || c.holes.every(function (h, i) { return h.par === e.holes[i].par; }));
   if (!same) return ' The hole scores were not added to the eclectic because this is not the eclectic course.';
-  var ids = [tm.a, tm.b], sp = [md.A, md.B], added = 0, r = null, rname = pn(t, tm.a) + ' v ' + pn(t, tm.b);
+  var ids = [tm.a, tm.b], sp = [md.A, md.B], added = 0, r = null, fxm = tmFixtures(t).filter(function (x) { return x.scope === tm.scope && x.id === tm.id; })[0], rname = fxm ? fxm.name : pn(t, tm.a) + ' v ' + pn(t, tm.b);
   ids.forEach(function (pid, k) {
     var sc = state.scores[sp[k].id] || [], arr = [];
     for (var i = 0; i < n; i++) arr.push(typeof sc[i] === 'number' && sc[i] > 0 ? sc[i] : null);
@@ -1714,9 +1717,11 @@ function tEcl(t, rows) {
   if (sideEcl(t)) out += tmFixHTML(t);
   out += '<section class="panel"><h2>' + (sideEcl(t) && tmFixtures(t).length ? 'Hole scores' : 'Rounds') + '</h2>' + (sideEcl(t) ? '<p class="hint">These are the same rounds as the rest of the tournament. Rounds added or deleted here appear there too. Hole scores only feed the eclectic; the main table keeps using the round scores you enter for it.</p>' : '') + '<p class="hint">Add a round, pick a player and type their score on each hole. Or play the round in the Single round screen and use <b>Fill from the round just played</b>: players are matched by name.</p>';
   t.rounds.forEach(function (r, ri) {
-    var pid = tpl(t, t.es && t.es[r.id]) ? t.es[r.id] : t.players[0].id, arr = (r.h && r.h[pid]) || [];
+    var fxr = sideEcl(t) ? tmFixtures(t).filter(function (x) { return x.name === r.name; })[0] : null, plist = fxr ? t.players.filter(function (p) { return p.id === fxr.a || p.id === fxr.b; }) : t.players;
+    if (!plist.length) plist = t.players;
+    var pid = tpl(t, t.es && t.es[r.id]) && plist.some(function (p) { return p.id === t.es[r.id]; }) ? t.es[r.id] : plist[0].id, arr = (r.h && r.h[pid]) || [];
     out += '<div class="tm"><div class="row"><input type="text" class="grow" data-tf="rname" data-r="' + ri + '" value="' + esc(r.name || 'Round ' + (ri + 1)) + '" aria-label="Round name"><button class="btn small danger" data-ta="delr" data-i="' + ri + '">Delete</button></div>' +
-      '<div class="row" style="flex-wrap:wrap">' + t.players.map(function (p) {
+      '<div class="row" style="flex-wrap:wrap">' + plist.map(function (p) {
         var c = ((r.h && r.h[p.id]) || []).filter(function (x) { return typeof x === 'number' && x > 0; }).length;
         return '<button class="btn small" data-ta="esel" data-i="' + esc(r.id) + '" data-v="' + esc(p.id) + '" aria-pressed="' + (p.id === pid) + '">' + esc(p.name) + ' ' + c + '/' + n + '</button>';
       }).join('') + '</div><div class="ecgrid">' + e.holes.map(function (h, i) {
@@ -2571,7 +2576,7 @@ var HELP = [
   { id: 'data', t: 'Your data', k: 'data privacy storage saved device codes',
     h: '<p>Rounds, courses and tournaments are stored in your phone’s browser storage, not on a server. When you share something live, a copy of that round or tournament is stored in the sharing database under its code until the host ends it. The app does not collect accounts, location or anything else.</p>' }
 ];
-var APP_VERSION = 50, UPD = { msg: '' };
+var APP_VERSION = 51, UPD = { msg: '' };
 /* ---------- round history and saved players ---------- */
 var HKEY = 'round-scorer-history', PKEY = 'round-scorer-people';
 var HX = { askDel: '', who: '', msg: '' }, histOpen = false;
