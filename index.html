@@ -1686,9 +1686,32 @@ function tEcl(t, rows) {
       }).join('') + '</div><div class="ecgrid">' + e.holes.map(function (h, i) {
         var v = arr[i];
         return '<label class="ech"><span>' + (i + 1) + '<small> P' + h.par + '</small></span><input type="number" inputmode="numeric" min="1" max="20" data-tf="eh" data-r="' + ri + '" data-p="' + esc(pid) + '" data-i="' + i + '" value="' + (typeof v === 'number' && v > 0 ? v : '') + '" aria-label="' + esc(tpl(t, pid).name) + ' hole ' + (i + 1) + '"></label>';
-      }).join('') + '</div><button class="btn small" data-ta="eimp" data-i="' + esc(r.id) + '">Fill from the round just played</button></div>';
+      }).join('') + '</div><label class="f" style="margin-top:8px">Or paste or type all ' + n + ' scores for ' + esc((tpl(t, pid) || {}).name || '') + '<input type="text" inputmode="numeric" placeholder="e.g. 4 5 3 4 6 4 3 5 4 ..." data-tf="epaste" data-r="' + ri + '" data-p="' + esc(pid) + '"></label><button class="btn small" data-ta="eimp" data-i="' + esc(r.id) + '">Fill from the round just played</button></div>';
   });
-  return out + '<button class="btn" data-ta="addr" style="margin-top:8px">Add a round</button></section>';
+  return out + '<div class="row" style="margin-top:8px"><button class="btn" data-ta="addr">Add a round</button><button class="btn" data-ta="ehist">Add past rounds from my saved rounds</button></div><p class="hint">Past rounds saved in the app on this course are added for players with the same name. Otherwise add a round and paste each player\u2019s scores in one go.</p></section>';
+}
+/* Past rounds: bring in saved history rounds (any round played in the app and saved) on the eclectic course for players with the same name. */
+function eclFromHist(t) {
+  var e = t.ecl, n = e.holes.length, norm = function (x) { return String(x || '').trim().toLowerCase(); }, added = 0, ppl = {}, seen = 0;
+  var list = HIST.filter(function (r) { return r.n === n && r.holes && r.holes.length === n && r.holes.every(function (h, i) { return h.par === e.holes[i].par; }); }).sort(function (a, b) { return a.t - b.t; });
+  list.forEach(function (r) {
+    r.players.forEach(function (q) {
+      var tp = t.players.filter(function (p) { return norm(p.name) === norm(q.name); })[0]; if (!tp) return;
+      var arr = []; for (var i = 0; i < n; i++) arr.push(typeof q.sc[i] === 'number' && q.sc[i] > 0 ? q.sc[i] : null);
+      if (!arr.some(function (v) { return v !== null; })) return; seen++;
+      var key = arr.join(',');
+      if (t.rounds.some(function (x) { return x.h && x.h[tp.id] && x.h[tp.id].join(',') === key; })) return;
+      var rd = t.rounds.filter(function (x) { return !x.h || !x.h[tp.id]; })[0];
+      if (!rd) { rd = { name: 'Round ' + (t.rounds.length + 1), scores: {}, h: {} }; t.rounds.push(rd); ensureIds(t); }
+      rd.h = rd.h || {}; rd.h[tp.id] = arr; added++; ppl[tp.id] = 1;
+    });
+  });
+  tNote = added ? 'Added ' + added + ' score card' + (added === 1 ? '' : 's') + ' from your saved rounds for ' + Object.keys(ppl).length + ' player' + (Object.keys(ppl).length === 1 ? '' : 's') + '.' : seen ? 'Those saved rounds are already in the eclectic.' : 'No saved rounds found on this course with these players\u2019 names. Rounds count when they are saved on the same course and the name matches.';
+}
+function eclParse(txt, n) {
+  var nums = String(txt || '').split(/[^0-9]+/).filter(function (x) { return x !== ''; }).map(function (x) { return parseInt(x, 10); });
+  var arr = []; for (var i = 0; i < n; i++) arr.push(nums[i] >= 1 && nums[i] <= 20 ? nums[i] : null);
+  return { arr: arr, count: nums.length };
 }
 function eclImport(t, rid) {
   var r = t.rounds.filter(function (x) { return x.id === rid; })[0]; if (!r) return;
@@ -1950,6 +1973,7 @@ document.addEventListener('click', function (e) {
   else if (t && a === 'teclo') { if (v === 'on') { if (!t.ecl) t.ecl = eclSnap(course()); } else if (t.ltype !== 'ecl') { t.ecl = null; if (t.tab === 'ecl') t.tab = 'players'; } }
   else if (t && a === 'esel') { t.es = t.es || {}; t.es[i] = v; }
   else if (t && a === 'eimp') eclImport(t, i);
+  else if (t && a === 'ehist') eclFromHist(t);
   else if (t && a === 'delr') { t.rounds.splice(+i, 1); }
   else if (t && a === 'tplay') { tPlay(t, el.dataset.s, i); return; }
   else if (t && a === 'res') setRes(t, el.dataset.s, i, v);
@@ -2004,6 +2028,10 @@ document.addEventListener('change', function (e) {
   else if (f === 'thcc') { var hcc = eclCourses().filter(function (x) { return x.id === el.value; })[0]; if (hcc && t.hc) t.hc = hcSnap(hcc, t.hc.allow); }
   else if (f === 'hb') hbSet(t, el.dataset.s, el.dataset.i, el.dataset.side, el.value);
   else if (f === 'slh') { t.sl = t.sl || { a: '', b: '' }; t.sl.hb = t.sl.hb || { a: null, b: null }; var slh = parseInt(el.value, 10); t.sl.hb[el.dataset.side] = (slh >= 0 && slh <= 36) ? slh : null; }
+  else if (f === 'epaste') {
+    var pr = t.rounds[+el.dataset.r], pp = eclParse(el.value, t.ecl.holes.length);
+    if (pr && pp.count) { pr.h = pr.h || {}; pr.h[el.dataset.p] = pp.arr; tNote = pp.count < t.ecl.holes.length ? 'Read ' + pp.count + ' scores; the rest are blank. Add the others by hand.' : pp.count > t.ecl.holes.length ? 'Read ' + pp.count + ' numbers and used the first ' + t.ecl.holes.length + '.' : ''; }
+  }
   else if (f === 'eh') {
     var er = t.rounds[+el.dataset.r];
     if (er) {
@@ -2473,7 +2501,7 @@ var HELP = [
   { id: 'sharecard', t: 'Sharing a scorecard and entering scores in MyEG', k: 'share scorecard whatsapp picture image text copy myeg england golf enter scores send',
     h: '<ul><li>On the <b>Result</b> tab press <b>Share scorecard</b> (or open a round in History and press it there).</li><li><b>Send as text:</b> press <b>Share\u2026</b> to send it through WhatsApp or messages, or <b>Copy text</b> and paste it. The scorecard is in a block so the columns line up.</li><li><b>Send as a picture:</b> press <b>Make picture</b>. Then use <b>Share picture\u2026</b>, press and hold the picture to save it, or use the download link.</li><li><b>Score entry sheet:</b> England Golf\u2019s MyEG app cannot take scores from other apps, so this shows your gross score for each hole, 9 holes at a time, to type in. A hole you picked up is shown as net double bogey (marked *), the usual WHS rule. Always check against your card.</li></ul>' },
   { id: 'history', t: 'Round history and saved players', k: 'history rounds average best score stats saved players friends handicap remember delete',
-    h: '<ul><li><b>Strokes gained (estimate):</b> in History, once a player has 5 complete rounds with putts and fairways recorded (turn on Extra stats in Setup), a panel compares them with a scratch, 10, 20 or 30 handicap benchmark. It splits the difference into tee, approach, putting and short game and other. Choose one player or All players. It is an estimate, not shot-by-shot strokes gained.</li><li><b>Saving a round:</b> open the <b>Result</b> tab and press <b>Save round to history</b>. Pressing it again later updates the same round. If you press <b>Clear scores</b> after scoring at least nine holes and have not saved, the round is saved for you.</li><li><b>History</b> (button at the top) shows your averages for 18-hole rounds, your best round and your last ten rounds against par, then every saved round. Tap a round to see its full scorecard or delete it. If several players are saved, pick whose scoring to show.</li><li><b>Saved players:</b> when you start or save a round, the names you used are remembered with their handicap or index. On Setup, tap a name under <b>Add a saved player</b> to add them. You can remove people in Settings.</li><li>Names like \u201CPlayer 2\u201D are not remembered, so give people their real names. History and saved players are kept on this phone and included in <b>Backup &amp; restore</b>.</li></ul>' },
+    h: '<ul><li><b>Strokes gained (estimate):</b> in History, once a player has 5 complete rounds with putts and fairways recorded (turn on Extra stats in Setup), a panel compares them with a scratch, 10, 20 or 30 handicap benchmark. It splits the difference into tee, approach, putting and short game and other. Choose one player or All players. It is an estimate, not shot-by-shot strokes gained.</li><li><b>Adding past rounds to an eclectic:</b> on the Eclectic tab, <b>Add past rounds from my saved rounds</b> brings in rounds you saved in History on the same course, matched by player name. For anything else, add a round, pick the player and paste or type their scores in one line.</li><li><b>Saving a round:</b> open the <b>Result</b> tab and press <b>Save round to history</b>. Pressing it again later updates the same round. If you press <b>Clear scores</b> after scoring at least nine holes and have not saved, the round is saved for you.</li><li><b>History</b> (button at the top) shows your averages for 18-hole rounds, your best round and your last ten rounds against par, then every saved round. Tap a round to see its full scorecard or delete it. If several players are saved, pick whose scoring to show.</li><li><b>Saved players:</b> when you start or save a round, the names you used are remembered with their handicap or index. On Setup, tap a name under <b>Add a saved player</b> to add them. You can remove people in Settings.</li><li>Names like \u201CPlayer 2\u201D are not remembered, so give people their real names. History and saved players are kept on this phone and included in <b>Backup &amp; restore</b>.</li></ul>' },
   { id: 'backup', t: 'Backing up and moving to a new phone', k: 'backup restore export import save file copy new phone lost transfer data',
     h: '<ul><li>Everything (your courses, the current round and your tournaments) is stored only on the phone you use. Clearing the browser data or losing the phone would lose it.</li><li>Press the <b>\u2699 Settings</b> button at the top, then find <b>Backup &amp; restore</b>. <b>Save backup file</b> makes a small file you can keep in Files, Drive or email. <b>Copy backup text</b> copies the same thing as text.</li><li>To restore, even on a new phone, choose the file or paste the text, then confirm. This <b>replaces</b> what is on that phone.</li><li>Live shared rounds are not restored: join them again with their code. Your lookup key and device settings for courses are not included.</li></ul>' },
   { id: 'hambro', t: 'Hambro rules (hole difference in matchplay)', k: 'hambro hole difference goal difference matchplay play all 18 holes closeout tie break',
@@ -2505,7 +2533,7 @@ var HELP = [
   { id: 'data', t: 'Your data', k: 'data privacy storage saved device codes',
     h: '<p>Rounds, courses and tournaments are stored in your phone’s browser storage, not on a server. When you share something live, a copy of that round or tournament is stored in the sharing database under its code until the host ends it. The app does not collect accounts, location or anything else.</p>' }
 ];
-var APP_VERSION = 47, UPD = { msg: '' };
+var APP_VERSION = 48, UPD = { msg: '' };
 /* ---------- round history and saved players ---------- */
 var HKEY = 'round-scorer-history', PKEY = 'round-scorer-people';
 var HX = { askDel: '', who: '', msg: '' }, histOpen = false;
