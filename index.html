@@ -147,6 +147,10 @@ a { color: var(--accent); }
 .dot.off { background: var(--muted); }
 .code { letter-spacing: .18em; text-transform: uppercase; }
 @media (prefers-reduced-motion: no-preference) { button { transition: background .12s, transform .06s; } button:active { transform: scale(.97); } }
+table.sg td, table.sg th { text-align: center; padding: 6px 4px; } table.sg td.l, table.sg th.l { text-align: left; }
+.sg-up b { color: #2e7d32; } .sg-dn b { color: #c0392b; } .sg-bars { display: flex; align-items: flex-end; gap: 4px; height: 56px; margin: 6px 0; } .sg-bars span { flex: 1; border-radius: 3px; } .sg-bu { background: #2e7d32; } .sg-bd { background: #c0392b; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .sg-up b { color: #6fcf8f; } :root:not([data-theme="light"]) .sg-dn b { color: #ff8a7a; } }
+:root[data-theme="dark"] .sg-up b { color: #6fcf8f; } :root[data-theme="dark"] .sg-dn b { color: #ff8a7a; }
 /* ---- Liven-up layer: fairway gradients, gold highlights, soft depth, small motion ---- */
 :root { --grad: linear-gradient(135deg, #2C8A5B 0%, #1E5B3F 100%); --gold: #E9B949; --gold-ink: #3A2A00; --shadow: 0 1px 2px rgba(22,36,28,.06), 0 6px 18px rgba(22,36,28,.07); --glow: rgba(46,138,91,.16); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --grad: linear-gradient(135deg, #58B885 0%, #2F8A5E 100%); --gold: #F0C75A; --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 22px rgba(0,0,0,.28); --glow: rgba(88,184,133,.18); } }
@@ -1600,6 +1604,23 @@ function tmBanner() {
     '<div class="row"><button class="btn primary" data-a="tmrec">Record result in tournament</button><button class="btn" data-a="tmback">Back to tournament</button></div>' +
     '<div class="row"><button class="btn small" data-a="tmdrop">Cancel this match</button></div></section>';
 }
+/* Feed the hole scores of a played fixture into the eclectic running alongside (same course only). Returns a short note. */
+function tmEclFeed(t, tm, md) {
+  if (!sideEcl(t)) return '';
+  var e = t.ecl, c = course(), n = e.holes.length;
+  var same = c.holes.length === n && (c.id === e.cid || c.holes.every(function (h, i) { return h.par === e.holes[i].par; }));
+  if (!same) return ' The hole scores were not added to the eclectic because this is not the eclectic course.';
+  var ids = [tm.a, tm.b], sp = [md.A, md.B], added = 0;
+  ids.forEach(function (pid, k) {
+    var sc = state.scores[sp[k].id] || [], arr = [];
+    for (var i = 0; i < n; i++) arr.push(typeof sc[i] === 'number' && sc[i] > 0 ? sc[i] : null);
+    if (!arr.some(function (v) { return v !== null; })) return;
+    var r = t.rounds.filter(function (x) { return !x.h || !x.h[pid]; })[0];
+    if (!r) { r = { name: 'Round ' + (t.rounds.length + 1), scores: {}, h: {} }; t.rounds.push(r); ensureIds(t); }
+    r.h = r.h || {}; r.h[pid] = arr; added++;
+  });
+  return added ? ' Hole scores added to the eclectic.' : '';
+}
 function tmRecord() {
   var tm = state.tmatch; if (!tm) return;
   var t = T.list.filter(function (x) { return x.id === tm.tid; })[0];
@@ -1615,9 +1636,9 @@ function tmRecord() {
   else if (tm.scope === 'cup') { var q = tm.id.split('|'), cs = t.cup.sessions.filter(function (x) { return x.id === q[0]; })[0], cm = cs && cs.matches[+q[1]]; if (cm) cm.res = { w: w, txt: txt }; }
   else if (tm.scope === 'ko') { t.ko.res[tm.id] = { w: w === 'a' ? tm.a : tm.b, txt: txt }; }
   if (t.hambro) { var tl = hamTally(m), hh = hbHold(t, tm.scope, tm.id); if (tl.thru && hh) hh.o[hh.k] = { a: tl.w, b: tl.l }; }
-  var line = matchText(m, md.A.name, md.B.name);
+  var line = matchText(m, md.A.name, md.B.name), ecn = tmEclFeed(t, tm, md);
   hxAuto(); clearScores(); state.tmatch = null;
-  T.mode = 'tour'; T.cur = t.id; tNote = 'Result recorded: ' + line + '.' + (t.hambro && hamTally(m).thru ? ' (' + hamShort(m, md.A.name, md.B.name) + ')' : ''); tsave(); tlHook(); tourRender(); try { window.scrollTo(0, 0); } catch (e) {}
+  T.mode = 'tour'; T.cur = t.id; tNote = 'Result recorded: ' + line + '.' + ecn + (t.hambro && hamTally(m).thru ? ' (' + hamShort(m, md.A.name, md.B.name) + ')' : ''); tsave(); tlHook(); tourRender(); try { window.scrollTo(0, 0); } catch (e) {}
 }
 function matchCardRR(t, m) {
   var A = pn(t, m.a), B = pn(t, m.b);
@@ -2445,7 +2466,7 @@ var HELP = [
   { id: 'sharecard', t: 'Sharing a scorecard and entering scores in MyEG', k: 'share scorecard whatsapp picture image text copy myeg england golf enter scores send',
     h: '<ul><li>On the <b>Result</b> tab press <b>Share scorecard</b> (or open a round in History and press it there).</li><li><b>Send as text:</b> press <b>Share\u2026</b> to send it through WhatsApp or messages, or <b>Copy text</b> and paste it. The scorecard is in a block so the columns line up.</li><li><b>Send as a picture:</b> press <b>Make picture</b>. Then use <b>Share picture\u2026</b>, press and hold the picture to save it, or use the download link.</li><li><b>Score entry sheet:</b> England Golf\u2019s MyEG app cannot take scores from other apps, so this shows your gross score for each hole, 9 holes at a time, to type in. A hole you picked up is shown as net double bogey (marked *), the usual WHS rule. Always check against your card.</li></ul>' },
   { id: 'history', t: 'Round history and saved players', k: 'history rounds average best score stats saved players friends handicap remember delete',
-    h: '<ul><li><b>Saving a round:</b> open the <b>Result</b> tab and press <b>Save round to history</b>. Pressing it again later updates the same round. If you press <b>Clear scores</b> after scoring at least nine holes and have not saved, the round is saved for you.</li><li><b>History</b> (button at the top) shows your averages for 18-hole rounds, your best round and your last ten rounds against par, then every saved round. Tap a round to see its full scorecard or delete it. If several players are saved, pick whose scoring to show.</li><li><b>Saved players:</b> when you start or save a round, the names you used are remembered with their handicap or index. On Setup, tap a name under <b>Add a saved player</b> to add them. You can remove people in Settings.</li><li>Names like \u201CPlayer 2\u201D are not remembered, so give people their real names. History and saved players are kept on this phone and included in <b>Backup &amp; restore</b>.</li></ul>' },
+    h: '<ul><li><b>Strokes gained (estimate):</b> in History, once a player has 5 complete rounds with putts and fairways recorded (turn on Extra stats in Setup), a panel compares them with a scratch, 10, 20 or 30 handicap benchmark. It splits the difference into tee, approach, putting and short game and other. Choose one player or All players. It is an estimate, not shot-by-shot strokes gained.</li><li><b>Saving a round:</b> open the <b>Result</b> tab and press <b>Save round to history</b>. Pressing it again later updates the same round. If you press <b>Clear scores</b> after scoring at least nine holes and have not saved, the round is saved for you.</li><li><b>History</b> (button at the top) shows your averages for 18-hole rounds, your best round and your last ten rounds against par, then every saved round. Tap a round to see its full scorecard or delete it. If several players are saved, pick whose scoring to show.</li><li><b>Saved players:</b> when you start or save a round, the names you used are remembered with their handicap or index. On Setup, tap a name under <b>Add a saved player</b> to add them. You can remove people in Settings.</li><li>Names like \u201CPlayer 2\u201D are not remembered, so give people their real names. History and saved players are kept on this phone and included in <b>Backup &amp; restore</b>.</li></ul>' },
   { id: 'backup', t: 'Backing up and moving to a new phone', k: 'backup restore export import save file copy new phone lost transfer data',
     h: '<ul><li>Everything (your courses, the current round and your tournaments) is stored only on the phone you use. Clearing the browser data or losing the phone would lose it.</li><li>Press the <b>\u2699 Settings</b> button at the top, then find <b>Backup &amp; restore</b>. <b>Save backup file</b> makes a small file you can keep in Files, Drive or email. <b>Copy backup text</b> copies the same thing as text.</li><li>To restore, even on a new phone, choose the file or paste the text, then confirm. This <b>replaces</b> what is on that phone.</li><li>Live shared rounds are not restored: join them again with their code. Your lookup key and device settings for courses are not included.</li></ul>' },
   { id: 'hambro', t: 'Hambro rules (hole difference in matchplay)', k: 'hambro hole difference goal difference matchplay play all 18 holes closeout tie break',
@@ -2459,7 +2480,7 @@ var HELP = [
   { id: 'live', t: 'Sharing a live round', k: 'live round share code join leaderboard everyone phone host end',
     h: '<ol><li>On the Setup tab, scroll to the <b>Live round</b> panel at the bottom and press <b>Start a live round</b>.</li><li>You get a 6-character <b>code</b>. Tell your playing partners.</li><li>They open the app, enter the code under <b>Join with a code</b> and press <b>Join</b>. Joining replaces whatever round is on their screen.</li><li>Everyone sees scores and the leaderboard update as they are entered, and anyone with the code can enter scores.</li></ol><p>The host can <b>End round</b> for everyone, choosing to keep the final scores on screen or to <b>clear</b> them (handy if you finish early and want a clean start). Anyone else can <b>Leave round</b> and keep a copy of the last scores. If you see “Offline?” or “Trouble saving”, your phone has lost signal: your last change stays on your screen and sends when you are back online.</p><p>Sharing inside the Claude app works automatically. In the installed app it needs a free Firebase database (see “Setting up the sharing server”).</p>' },
   { id: 'tour', t: 'Tournaments: the basics', k: 'tournament league knockout ryder cup create open delete players handicap',
-    h: '<ul><li>Press <b>Tournaments</b> at the top of the app. Press <b>Single round</b> to come back.</li><li>Choose a type: <b>League (+ knockout)</b>, <b>Knockout</b> or <b>Ryder Cup style</b>, give it a name and press <b>Create tournament</b>.</li><li>You can add players one at a time, or paste a list with <b>Add several at once</b>: one name per line, with the handicap after a comma (for example <i>Dave, 12</i>).</li><li>Results are recorded per match: tap the winner, or <b>Halved</b>, and optionally type the margin such as 3&amp;2.</li><li>Tournaments are saved on your phone. You can run several at once from the list under <b>Your tournaments</b>. Delete one from its Players (or Teams) tab.</li><li><b>Playing a fixture:</b> a Round-robin, Knockout or Ryder Cup singles match has a <b>Play this match</b> button. It opens the Single round scorer for those two players (matchplay, their handicaps, the tournament\u2019s course and Hambro setting). Score it hole by hole, then press <b>Record result in tournament</b> on any of the Hole, Card or Result tabs: the result (for example 3 &amp; 2) and any Hambro hole tallies go into the fixture. <b>Back to tournament</b> leaves the match so you can return with <b>Resume this match</b>.</li><li><b>Course handicaps:</b> in the Players tab under Tournament, set Handicaps to <b>From the course</b>, pick the course and allowance, then type each player\u2019s Handicap Index. Their playing handicap is worked out from the rating and slope, as in a single round.</li></ul>' },
+    h: '<ul><li>Press <b>Tournaments</b> at the top of the app. Press <b>Single round</b> to come back.</li><li>Choose a type: <b>League (+ knockout)</b>, <b>Knockout</b> or <b>Ryder Cup style</b>, give it a name and press <b>Create tournament</b>.</li><li>You can add players one at a time, or paste a list with <b>Add several at once</b>: one name per line, with the handicap after a comma (for example <i>Dave, 12</i>).</li><li>Results are recorded per match: tap the winner, or <b>Halved</b>, and optionally type the margin such as 3&amp;2.</li><li>Tournaments are saved on your phone. You can run several at once from the list under <b>Your tournaments</b>. Delete one from its Players (or Teams) tab.</li><li><b>Playing a fixture:</b> a Round-robin, Knockout or Ryder Cup singles match has a <b>Play this match</b> button. It opens the Single round scorer for those two players (matchplay, their handicaps, the tournament\u2019s course and Hambro setting). Score it hole by hole, then press <b>Record result in tournament</b> (if an eclectic runs alongside on the same course, the hole scores feed it too) on any of the Hole, Card or Result tabs: the result (for example 3 &amp; 2) and any Hambro hole tallies go into the fixture. <b>Back to tournament</b> leaves the match so you can return with <b>Resume this match</b>.</li><li><b>Course handicaps:</b> in the Players tab under Tournament, set Handicaps to <b>From the course</b>, pick the course and allowance, then type each player\u2019s Handicap Index. Their playing handicap is worked out from the rating and slope, as in a single round.</li></ul>' },
   { id: 'league', t: 'League types', k: 'league simple round-robin stableford season order of merit points table fixtures best rounds',
     h: '<ul><li><b>Simple league:</b> add players, then record any match between two of them whenever it happens (pick both players, tap who won or Halved). Win 2 points, halved 1, loss 0. Delete a result from the list if you get one wrong.</li><li><b>Matchplay round-robin:</b> press <b>Generate fixtures</b> and every player meets every other player once, grouped into rounds. If you add or remove players, press <b>Update fixtures</b>; existing results are kept.</li><li><b>Stableford season:</b> add a round, then enter each player’s stableford points. Choose whether all rounds count or only each player’s best few (dropped rounds are struck through).</li><li><b>Order of merit:</b> each round, players are ranked and score points for their finishing place (edit the list, e.g. 10, 8, 6, 5, 4…). Ties share the points. Choose <b>Higher score wins</b> (stableford) or <b>Lower score wins</b> (strokeplay).</li></ul><p>Ties in the table are split by wins, then by the order players were added.</p>' },
   { id: 'ko', t: 'Knockouts and brackets', k: 'knockout bracket seed seeding bye top final semi quarter champion reset random draw handicap',
@@ -2477,17 +2498,22 @@ var HELP = [
   { id: 'data', t: 'Your data', k: 'data privacy storage saved device codes',
     h: '<p>Rounds, courses and tournaments are stored in your phone’s browser storage, not on a server. When you share something live, a copy of that round or tournament is stored in the sharing database under its code until the host ends it. The app does not collect accounts, location or anything else.</p>' }
 ];
-var APP_VERSION = 44, UPD = { msg: '' };
+var APP_VERSION = 46, UPD = { msg: '' };
 /* ---------- round history and saved players ---------- */
 var HKEY = 'round-scorer-history', PKEY = 'round-scorer-people';
 var HX = { askDel: '', who: '', msg: '' }, histOpen = false;
 function hxRead(key) { try { var v = JSON.parse(localStorage.getItem(key) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } }
 function hxWrite(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) {} }
 var HIST = hxRead(HKEY), PEOPLE = hxRead(PKEY);
+function hxCleanSt(x) {
+  if (!isObj(x)) return null; var o = {}, ks = ['pu', 'pn', 'fw', 'fn', 'gi', 'gn'];
+  for (var i = 0; i < ks.length; i++) { var v = Math.round(+x[ks[i]]); if (!isFinite(v) || v < 0 || v > 200) return null; o[ks[i]] = v; }
+  return o;
+}
 function hxCleanHist(list) {
   return (Array.isArray(list) ? list : []).filter(function (r) { return isObj(r) && typeof r.id === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(r.id) && +r.t > 0 && Array.isArray(r.players) && r.players.length && r.players.length <= 8 && +r.n >= 1 && +r.n <= 18; })
     .map(function (r) { return { id: r.id, t: +r.t, course: String(r.course || '').slice(0, 80), n: +r.n, par: +r.par || 0, format: String(r.format || '').slice(0, 20), opt: String(r.opt || '').slice(0, 8), pairs: !!r.pairs, res: String(r.res || '').slice(0, 200), holes: (Array.isArray(r.holes) ? r.holes : []).slice(0, 18).map(function (h) { return { par: +h.par || 4, si: +h.si || 0 }; }),
-      players: r.players.map(function (q) { return { name: String(q.name || '').slice(0, 30), hcp: +q.hcp || 0, gross: +q.gross || 0, net: +q.net || 0, pts: +q.pts || 0, thru: +q.thru || 0, sc: (Array.isArray(q.sc) ? q.sc : []).slice(0, 18).map(function (v) { return v === 'X' ? 'X' : (v == null ? null : (+v || null)); }) }; }) }; })
+      players: r.players.map(function (q) { return { name: String(q.name || '').slice(0, 30), hcp: +q.hcp || 0, gross: +q.gross || 0, net: +q.net || 0, pts: +q.pts || 0, thru: +q.thru || 0, st: hxCleanSt(q.st), sc: (Array.isArray(q.sc) ? q.sc : []).slice(0, 18).map(function (v) { return v === 'X' ? 'X' : (v == null ? null : (+v || null)); }) }; }) }; })
     .sort(function (a, b) { return b.t - a.t; }).slice(0, 300);
 }
 function hxCleanPeople(list) {
@@ -2515,7 +2541,7 @@ function hxSnapshot() {
   var c = course(), n = c.holes.length;
   return { id: state.histId || 'h' + Date.now().toString(36) + Math.floor(Math.random() * 1000), t: Date.now(), course: c.name, n: n, par: parOf(c), format: state.format, opt: optOf(), pairs: !!state.pairs, res: hxHeadline(),
     holes: c.holes.map(function (h) { return { par: h.par, si: h.si }; }),
-    players: activePlayers().map(function (p) { var s = stats(p, 0, n); return { name: p.name, hcp: p.hcp, gross: s.gross, net: s.net, pts: state.format === 'parbogey' ? pbTotal(p, 0, n).pts : s.pts, thru: s.played, sc: scoresArr(p.id) }; }) };
+    players: activePlayers().map(function (p) { var s = stats(p, 0, n); return { name: p.name, hcp: p.hcp, gross: s.gross, net: s.net, pts: state.format === 'parbogey' ? pbTotal(p, 0, n).pts : s.pts, thru: s.played, sc: scoresArr(p.id), st: sgStore(p) }; }) };
 }
 function hxRemember() {
   var now = Date.now(), changed = false;
@@ -2676,6 +2702,63 @@ function shImage(share) {
     } catch (e) { SH.busy = false; SH.msg = 'Could not draw the picture on this device.'; render(); }
   }, 30);
 }
+/* ---------- strokes gained (estimate) ----------
+   Real strokes gained needs every shot. With putts, fairways and greens in regulation we compare each round with a benchmark golfer
+   (scratch, 10, 20 or 30 handicap) and split the difference into tee, approach, putting and everything else. The unlock rule lives in sgAccess only. */
+var SG_NEED = 5;
+function sgAccess(name) {
+  var have = sgRounds(name, 0).length;
+  return { ok: have >= SG_NEED, have: have, need: SG_NEED };   /* a paid unlock later: return { ok: isPaid(), ... } here */
+}
+function sgStore(p) {
+  if (!state.track) return null;
+  var t = hsTotals(p.id); if (!t.pHoles && !t.fwOf) return null;
+  return { pu: t.putts, pn: t.pHoles, fw: t.fw, fn: t.fwOf, gi: t.gir, gn: t.girOf };
+}
+function sgLerp(tab, h) {
+  if (h <= 0) return tab[0]; if (h >= 30) return tab[3];
+  var i = Math.min(2, Math.floor(h / 10)), f = (h - i * 10) / 10; return tab[i] + (tab[i + 1] - tab[i]) * f;
+}
+function sgBench(h) { return { putts: sgLerp([30.5, 31.8, 33.3, 34.8], h), fw: sgLerp([0.62, 0.50, 0.40, 0.32], h), gir: sgLerp([0.66, 0.42, 0.25, 0.12], h) }; }
+/* one round for one player, or null if the round lacks complete putts and greens data */
+function sgRound(r, q, bench) {
+  var st = q.st; if (!st || !q.thru || q.thru !== r.n || !(q.gross > 0) || st.pn !== r.n || st.gn !== r.n) return null;
+  var b = sgBench(bench), k = r.n / 18, par = 0; for (var i = 0; i < r.n; i++) par += ((r.holes[i] || {}).par || 0);
+  if (!par) par = r.par || 72 * k;
+  var total = par + bench * k - q.gross, putt = b.putts * k - st.pu, app = (st.gi - b.gir * st.gn) * 0.8, tee = st.fn ? (st.fw - b.fw * st.fn) * 0.25 : 0;
+  return { tee: tee, app: app, putt: putt, other: total - tee - app - putt, total: total, t: r.t };
+}
+function sgRounds(name, bench) {
+  var k = String(name).toLowerCase(), out = [];
+  HIST.forEach(function (r) { r.players.forEach(function (q) { if (q.name.toLowerCase() === k) { var x = sgRound(r, q, bench); if (x) out.push(x); } }); });
+  return out.sort(function (a, b) { return a.t - b.t; });
+}
+function sgAvg(rows) {
+  var o = { tee: 0, app: 0, putt: 0, other: 0, total: 0 }; if (!rows.length) return o;
+  rows.forEach(function (x) { for (var k in o) o[k] += x[k]; }); for (var k2 in o) o[k2] = o[k2] / rows.length; return o;
+}
+function sgF(v) { var r = Math.round(v * 10) / 10; return (r > 0 ? '+' : r < 0 ? '\u2212' : '') + Math.abs(r).toFixed(1); }
+function sgCls(v) { return v > 0.05 ? 'sg-up' : v < -0.05 ? 'sg-dn' : ''; }
+function sgView(names) {
+  var who = HX.sgwho || 'All players', bench = HX.sgb == null ? 0 : HX.sgb, bl = { 0: 'Scratch', 10: '10 handicap', 20: '20 handicap', 30: '30 handicap' };
+  var h = '<section class="panel"><h2>Strokes gained (estimate)</h2><div class="row">' +
+    '<label class="f">Player<select data-f="sgwho"><option' + (who === 'All players' ? ' selected' : '') + '>All players</option>' + names.map(function (x) { return '<option' + (x === who ? ' selected' : '') + '>' + esc(x) + '</option>'; }).join('') + '</select></label>' +
+    '<label class="f">Compared with<select data-f="sgb">' + [0, 10, 20, 30].map(function (b) { return '<option value="' + b + '"' + (b === bench ? ' selected' : '') + '>' + bl[b] + '</option>'; }).join('') + '</select></label></div>';
+  var list = who === 'All players' ? names : [who], rowsOut = [], lockedOut = [];
+  list.forEach(function (n) { var a = sgAccess(n); if (!a.ok) lockedOut.push({ n: n, a: a }); else { var rr = sgRounds(n, bench); rowsOut.push({ n: n, c: rr.length, v: sgAvg(rr), rr: rr }); } });
+  if (rowsOut.length) {
+    h += '<div class="scroll"><table class="sg"><thead><tr><th class="l">Per round</th>' + (rowsOut.length > 1 || who === 'All players' ? '<th>Rounds</th>' : '') + '<th>Tee</th><th>Approach</th><th>Putting</th><th>Short game and other</th><th>Total</th></tr></thead><tbody>' +
+      rowsOut.map(function (o) { return '<tr><td class="l">' + esc(o.n) + '</td>' + (rowsOut.length > 1 || who === 'All players' ? '<td>' + o.c + '</td>' : '') + ['tee', 'app', 'putt', 'other', 'total'].map(function (k) { return '<td class="' + sgCls(o.v[k]) + '"><b>' + sgF(o.v[k]) + '</b></td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div>';
+    if (who !== 'All players' && rowsOut[0].rr.length > 1) {
+      var last = rowsOut[0].rr.slice(-10), mx = Math.max.apply(null, last.map(function (x) { return Math.abs(x.total); })) || 1;
+      h += '<p class="hint">Total by round, oldest to newest: ' + last.map(function (x) { return sgF(x.total); }).join(', ') + '</p>' +
+        '<div class="sg-bars" aria-hidden="true">' + last.map(function (x) { return '<span class="' + (x.total >= 0 ? 'sg-bu' : 'sg-bd') + '" style="height:' + Math.max(6, Math.round(Math.abs(x.total) / mx * 100)) + '%"></span>'; }).join('') + '</div>';
+    }
+  }
+  lockedOut.forEach(function (o) { h += '<p class="hint"><b>' + esc(o.n) + '</b>: unlocks after ' + o.a.need + ' complete rounds with putts and greens recorded (' + o.a.have + ' so far). Turn on <b>Extra stats</b> in Setup and enter putts on each hole.</p>'; });
+  h += '<p class="hint">Positive means better than the ' + bl[bench].toLowerCase() + ' benchmark. This is an <b>estimate</b> from your score, putts, fairways and greens in regulation, not true shot-by-shot strokes gained. Tee counts fairways hit, approach counts greens in regulation, and short game and other is what is left of the total.</p></section>';
+  return h;
+}
 function histRender() {
   var h = '<div class="top"><h1>History</h1><button class="btn small" data-ta="histclose">Back to the app</button></div>';
   if (!HIST.length) { $app.innerHTML = h + '<section class="panel"><p class="hint">No rounds saved yet. After a round, open the <b>Result</b> tab and press <b>Save round to history</b>. Rounds with at least nine holes scored are also saved for you when you press Clear scores.</p></section>'; return; }
@@ -2691,6 +2774,7 @@ function histRender() {
   } else h += '<p class="hint">Finish all 18 holes in a saved round to see averages here.</p>';
   if (st.nine) h += '<p class="hint">Plus ' + st.nine + ' nine-hole round' + (st.nine > 1 ? 's' : '') + ' (not included in the averages).</p>';
   h += '</section>';
+  h += sgView(names);
   h += '<section class="panel"><h2>Rounds</h2>' + HIST.map(function (r) {
     var lines = r.players.map(function (q) { return '<p class="hx-line"><b>' + esc(q.name) + '</b> ' + (q.thru ? q.gross + ' gross' + (q.thru < r.n ? ' (thru ' + q.thru + ')' : '') + ' · net ' + q.net + ' · ' + q.pts + ' pts' : 'no score') + '</p>'; }).join('');
     var card = '<div class="scroll"><table class="hx-card"><thead><tr><th>Hole</th><th>Par</th>' + r.players.map(function (q) { return '<th>' + esc(q.name.slice(0, 7)) + '</th>'; }).join('') + '</tr></thead><tbody>' +
@@ -2717,7 +2801,7 @@ function hxClick(a, v, t) {
   if (a === 'clrpeople') { PEOPLE = []; hxWrite(PKEY, PEOPLE); render(); return true; }
   return false;
 }
-document.addEventListener('change', function (e) { var t = e.target; if (t && t.dataset && t.dataset.f === 'hxwho') { HX.who = t.value; render(); } });
+document.addEventListener('change', function (e) { var t = e.target; if (t && t.dataset && t.dataset.f === 'hxwho') { HX.who = t.value; render(); } else if (t && t.dataset && t.dataset.f === 'sgwho') { HX.sgwho = t.value; render(); } else if (t && t.dataset && t.dataset.f === 'sgb') { HX.sgb = +t.value; render(); } });
 function savedChips() {
   var have = state.players.map(function (p) { return String(p.name).toLowerCase(); }), list = PEOPLE.filter(function (x) { return have.indexOf(x.name.toLowerCase()) < 0; }).slice(0, 12);
   if (!list.length || state.players.length >= 6 && !(state.players.length === 1)) return '';
