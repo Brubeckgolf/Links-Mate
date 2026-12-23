@@ -1472,17 +1472,27 @@ function leagueRows(t) {
   if (t.ltype === 'oom') return oomTable(ids, t.rounds, t.higher !== false, parsePts(t.pts), t.best);
   return rrTable(ids, t.rr.matches, !!t.hambro);
 }
+function rrLegs(t) { return t.rr && t.rr.legs === 2 ? 2 : 1; }
 function rrNeedsRegen(t) {
   var want = {}; var ids = t.players.map(function (p) { return p.id; });
-  for (var i = 0; i < ids.length; i++) for (var j = i + 1; j < ids.length; j++) want[pairKey(ids[i], ids[j])] = 1;
-  var have = {}; t.rr.matches.forEach(function (m) { have[pairKey(m.a, m.b)] = 1; });
+  for (var i = 0; i < ids.length; i++) for (var j = i + 1; j < ids.length; j++) { want[pairKey(ids[i], ids[j])] = 1; if (rrLegs(t) === 2) want[pairKey(ids[i], ids[j]) + '|2'] = 1; }
+  var have = {}; t.rr.matches.forEach(function (m) { have[m.id] = 1; });
   return Object.keys(want).length !== Object.keys(have).length || Object.keys(want).some(function (k) { return !have[k]; });
 }
 function rrGenerate(t) {
-  var old = {}; t.rr.matches.forEach(function (m) { old[pairKey(m.a, m.b)] = m.res; });
-  var out = [];
-  rrRounds(t.players.map(function (p) { return p.id; })).forEach(function (r, ri) { r.forEach(function (pr) { out.push({ id: pairKey(pr[0], pr[1]), a: pr[0], b: pr[1], r: ri + 1, res: old[pairKey(pr[0], pr[1])] || null }); }); });
+  var old = {}; t.rr.matches.forEach(function (m) { old[m.id] = m; });
+  var out = [], rds = rrRounds(t.players.map(function (p) { return p.id; })), nr = rds.length;
+  function put(id, a, b, r) { var o = old[id], m = { id: id, a: a, b: b, r: r, res: (o && o.res) || null }; if (o && o.hb) m.hb = o.hb; out.push(m); }
+  rds.forEach(function (r, ri) { r.forEach(function (pr) { put(pairKey(pr[0], pr[1]), pr[0], pr[1], ri + 1); }); });
+  /* home and away: the return fixtures, same pairs with the sides swapped, in a second set of rounds */
+  if (rrLegs(t) === 2) rds.forEach(function (r, ri) { r.forEach(function (pr) { put(pairKey(pr[0], pr[1]) + '|2', pr[1], pr[0], nr + ri + 1); }); });
   t.rr.matches = out;
+}
+function rrSetLegs(t, n) {
+  if (n === rrLegs(t)) return;
+  if (n === 1 && t.rr.matches.some(function (m) { return /\|2$/.test(m.id) && (m.res || m.hb); })) { tNote = 'Some return fixtures already have results. Clear them first if you want everyone to play once.'; return; }
+  t.rr.legs = n; if (t.rr.matches.length) rrGenerate(t);
+  tNote = n === 2 ? 'Home and away: everyone plays everyone twice. The return fixtures are added after the first set.' : 'Back to everyone playing once.';
 }
 
 function tHome() {
@@ -1785,8 +1795,8 @@ function tLeague(t) {
   } else if (t.ltype === 'rr') {
     var regen = !t.rr.matches.length || rrNeedsRegen(t);
     out += '<section class="panel"><h2>Table</h2>' + rankTable(t, rows) + '<p class="hint">' + (t.hambro ? 'Win 2, halved 1, loss 0. Ties on points are split by HD, the Hambro hole difference (holes won minus holes lost, counting every hole played even after the match was decided), then by wins.' : 'Win 2, halved 1, loss 0. Ties on points are split by wins.') + '</p></section>';
-    out += '<section class="panel"><h2>Fixtures</h2>' +
-      (regen ? '<p class="note">' + (t.rr.matches.length ? 'The players have changed. Update the fixtures to include everyone (existing results are kept).' : 'Make the fixtures: every player meets every other player once.') + '</p><button class="btn primary" data-ta="gen">' + (t.rr.matches.length ? 'Update fixtures' : 'Generate fixtures') + '</button>' : '');
+    out += '<section class="panel"><h2>Fixtures</h2>' + tseg('tlegs', String(rrLegs(t)), [['1', 'Everyone once'], ['2', 'Home and away']], 'two') +
+      (regen ? '<p class="note">' + (t.rr.matches.length ? 'The players have changed. Update the fixtures to include everyone (existing results are kept).' : 'Make the fixtures: every player meets every other player ' + (rrLegs(t) === 2 ? 'twice, home and away.' : 'once.')) + '</p><button class="btn primary" data-ta="gen">' + (t.rr.matches.length ? 'Update fixtures' : 'Generate fixtures') + '</button>' : '');
     var lastR = 0; t.rr.matches.filter(function (m) { return tpl(t, m.a) && tpl(t, m.b); }).forEach(function (m) { if (m.r !== lastR) { out += '</section><section class="panel"><h2>Round ' + m.r + '</h2>'; lastR = m.r; } out += matchCardRR(t, m); });
     out += '</section>';
   } else if (t.ltype === 'ecl') {
@@ -2005,6 +2015,7 @@ document.addEventListener('click', function (e) {
     if (box) (t.hc ? parseRosterIdx(box.value) : parseRoster(box.value)).forEach(function (r) { var np = addPlayer(t, r.name, r.hcp, k); if (r.idx != null) np.idx = r.idx; });
   }
   else if (t && a === 'gen') rrGenerate(t);
+  else if (t && a === 'tlegs') rrSetLegs(t, v === '2' ? 2 : 1);
   else if (t && a === 'slres') { var sl = t.sl || {}; if (sl.a && sl.b && sl.a !== sl.b && tpl(t, sl.a) && tpl(t, sl.b)) { var nm2 = { id: uid(), a: sl.a, b: sl.b, res: { w: v, txt: '' } }; if (t.hambro && sl.hb && (sl.hb.a !== null || sl.hb.b !== null)) nm2.hb = { a: sl.hb.a, b: sl.hb.b }; t.rr.matches.push(nm2); t.sl = { a: '', b: '' }; } }
   else if (t && a === 'slx') t.rr.matches = t.rr.matches.filter(function (m) { return m.id !== i; });
   else if (t && a === 'addr') { t.rounds.push({ name: 'Round ' + (t.rounds.length + 1), scores: {}, h: {} }); ensureIds(t); }
@@ -2134,7 +2145,7 @@ function toWire(t) {
       w.sessions[s.id] = e;
     });
   } else if (t.kind === 'league') {
-    w.ltype = t.ltype; w.best = t.best || 0; w.higher = t.higher !== false; w.pts = t.pts || '';
+    w.ltype = t.ltype; if (rrLegs(t) === 2) w.legs = 2; w.best = t.best || 0; w.higher = t.higher !== false; w.pts = t.pts || '';
     w.rr = {}; t.rr.matches.forEach(function (m, i) { var e = { a: m.a, b: m.b, o: i }; if (m.r) e.r = m.r; if (m.res) { e.w = m.res.w; if (m.res.txt) e.x = m.res.txt; } wHbOut(m.hb, e); w.rr[encK(m.id)] = e; });
     wRoundsEcl(t, w);
   } else if (t.kind === 'ko' && t.ecl) wRoundsEcl(t, w);
@@ -2205,7 +2216,7 @@ function fromWire(w, base) {
       t.cup.sessions.push({ id: s.k, type: ty, name: String(s.v.n || 'Session').slice(0, 40), matches: ms });
     });
   } else {
-    t.rr = { matches: [] }; t.rounds = []; t.best = 0; t.higher = true; t.pts = '';
+    t.rr = { matches: [], legs: +w.legs === 2 ? 2 : 1 }; t.rounds = []; t.best = 0; t.higher = true; t.pts = '';
     if (kind === 'league') {
       t.ltype = ['simple', 'rr', 'stab', 'oom', 'ecl'].indexOf(w.ltype) >= 0 ? w.ltype : 'rr';
       if (t.ltype === 'ecl' || wIsObj(w.ecl)) t.ecl = wReadEcl(w);
@@ -2544,7 +2555,7 @@ var HELP = [
   { id: 'sharecard', t: 'Sharing a scorecard and entering scores in MyEG', k: 'share scorecard whatsapp picture image text copy myeg england golf enter scores send',
     h: '<ul><li>On the <b>Result</b> tab press <b>Share scorecard</b> (or open a round in History and press it there).</li><li><b>Send as text:</b> press <b>Share\u2026</b> to send it through WhatsApp or messages, or <b>Copy text</b> and paste it. The scorecard is in a block so the columns line up.</li><li><b>Send as a picture:</b> press <b>Make picture</b>. Then use <b>Share picture\u2026</b>, press and hold the picture to save it, or use the download link.</li><li><b>Score entry sheet:</b> England Golf\u2019s MyEG app cannot take scores from other apps, so this shows your gross score for each hole, 9 holes at a time, to type in. A hole you picked up is shown as net double bogey (marked *), the usual WHS rule. Always check against your card.</li></ul>' },
   { id: 'history', t: 'Round history and saved players', k: 'history rounds average best score stats saved players friends handicap remember delete',
-    h: '<ul><li><b>Strokes gained (estimate):</b> in History, once a player has 5 complete rounds with putts and fairways recorded (turn on Extra stats in Setup), a panel compares them with a scratch, 10, 20 or 30 handicap benchmark. It splits the difference into tee, approach, putting and short game and other. Choose one player or All players. It is an estimate, not shot-by-shot strokes gained.</li><li><b>Adding past rounds to an eclectic:</b> on the Eclectic tab, <b>Add past rounds from my saved rounds</b> brings in rounds you saved in History on the same course, matched by player name. For anything else, add a round, pick the player and paste or type their scores in one line.</li><li><b>Saving a round:</b> open the <b>Result</b> tab and press <b>Save round to history</b>. Pressing it again later updates the same round. If you press <b>Clear scores</b> after scoring at least nine holes and have not saved, the round is saved for you.</li><li><b>History</b> (button at the top) shows your averages for 18-hole rounds, your best round and your last ten rounds against par, then every saved round. Tap a round to see its full scorecard or delete it. If several players are saved, pick whose scoring to show.</li><li><b>Saved players:</b> when you start or save a round, the names you used are remembered with their handicap or index. On Setup, tap a name under <b>Add a saved player</b> to add them. You can remove people in Settings.</li><li>Names like \u201CPlayer 2\u201D are not remembered, so give people their real names. History and saved players are kept on this phone and included in <b>Backup &amp; restore</b>.</li></ul>' },
+    h: '<ul><li><b>Strokes gained (estimate):</b> in History, once a player has 5 complete rounds with putts and fairways recorded (turn on Extra stats in Setup), a panel compares them with a scratch, 10, 20 or 30 handicap benchmark. It splits the difference into tee, approach, putting and short game and other. Choose one player or All players. It is an estimate, not shot-by-shot strokes gained.</li><li><b>Home and away:</b> in a Round-robin league, Fixtures has <b>Everyone once</b> or <b>Home and away</b>. Home and away adds the return fixtures with the sides swapped, after the first set, and keeps any results already entered.</li><li><b>Adding past rounds to an eclectic:</b> on the Eclectic tab, <b>Add past rounds from my saved rounds</b> brings in rounds you saved in History on the same course, matched by player name. For anything else, add a round, pick the player and paste or type their scores in one line.</li><li><b>Saving a round:</b> open the <b>Result</b> tab and press <b>Save round to history</b>. Pressing it again later updates the same round. If you press <b>Clear scores</b> after scoring at least nine holes and have not saved, the round is saved for you.</li><li><b>History</b> (button at the top) shows your averages for 18-hole rounds, your best round and your last ten rounds against par, then every saved round. Tap a round to see its full scorecard or delete it. If several players are saved, pick whose scoring to show.</li><li><b>Saved players:</b> when you start or save a round, the names you used are remembered with their handicap or index. On Setup, tap a name under <b>Add a saved player</b> to add them. You can remove people in Settings.</li><li>Names like \u201CPlayer 2\u201D are not remembered, so give people their real names. History and saved players are kept on this phone and included in <b>Backup &amp; restore</b>.</li></ul>' },
   { id: 'backup', t: 'Backing up and moving to a new phone', k: 'backup restore export import save file copy new phone lost transfer data',
     h: '<ul><li>Everything (your courses, the current round and your tournaments) is stored only on the phone you use. Clearing the browser data or losing the phone would lose it.</li><li>Press the <b>\u2699 Settings</b> button at the top, then find <b>Backup &amp; restore</b>. <b>Save backup file</b> makes a small file you can keep in Files, Drive or email. <b>Copy backup text</b> copies the same thing as text.</li><li>To restore, even on a new phone, choose the file or paste the text, then confirm. This <b>replaces</b> what is on that phone.</li><li>Live shared rounds are not restored: join them again with their code. Your lookup key and device settings for courses are not included.</li></ul>' },
   { id: 'hambro', t: 'Hambro rules (hole difference in matchplay)', k: 'hambro hole difference goal difference matchplay play all 18 holes closeout tie break',
@@ -2576,7 +2587,7 @@ var HELP = [
   { id: 'data', t: 'Your data', k: 'data privacy storage saved device codes',
     h: '<p>Rounds, courses and tournaments are stored in your phone’s browser storage, not on a server. When you share something live, a copy of that round or tournament is stored in the sharing database under its code until the host ends it. The app does not collect accounts, location or anything else.</p>' }
 ];
-var APP_VERSION = 51, UPD = { msg: '' };
+var APP_VERSION = 52, UPD = { msg: '' };
 /* ---------- round history and saved players ---------- */
 var HKEY = 'round-scorer-history', PKEY = 'round-scorer-people';
 var HX = { askDel: '', who: '', msg: '' }, histOpen = false;
